@@ -1,0 +1,8 @@
+*.zip
+*.exe
+*.db
+*.sqlite
+__pycache__/
+.env
+.venv/
+node_modules/
