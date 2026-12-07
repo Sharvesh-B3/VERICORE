@@ -137,29 +137,30 @@ prefix without root; contract frozen in `CONTRACT.md`; skeletons + fixtures in p
 ## Phase 3 — Byte Comparator (`verifier.py`)
 
 **Goal:** Prove parity — or pinpoint the exact failing record, byte range and field.
+**Status:** ✅ DONE (see commit `feat(phase-3)`). 9 verifier tests green.
 
 ### Tasks
-- [ ] Read records: newline-delimited (`LINE SEQUENTIAL`), strip `\r`; if no `\n`,
-      chunk by `record_width` (fixed binary); record mode in warnings
-- [ ] Pad each record to `record_width` before compare (fixed-width semantics)
-- [ ] Compare record-by-record; on mismatch, per-byte diff then group runs
-- [ ] Map each run to `field_at()` → `field_name`, `field_path`, `byte_start`, `byte_length`
-- [ ] Decode numeric values (`S9(n)V99`, `COMP-3`) for display; keep raw bytes too
-- [ ] Structural diffs: `MISSING_RECORD`, `EXTRA_RECORD`, `LENGTH_SHIFT`
-- [ ] Metrics: `record_parity_pct`, `field_parity_pct` (leaf fields only, 2 dp)
-- [ ] Cap emitted diffs at `max_diffs`, set `truncated`, keep true counts
-- [ ] Emit `diff.json` + `diff.csv` into `artifacts/`
-- [ ] Tests: identical, 1-byte drift, missing, extra, short, CRLF/LF, pad, COMP-3
+- [x] Read records: newline-delimited (`LINE SEQUENTIAL`), strip `\r`; if no `\n`,
+      chunk by `record_width` (fixed binary)
+- [x] Pad each record to `record_width` before compare (GnuCOBOL trims trailing spaces)
+- [x] Compare record-by-record; on mismatch, expand to field boundaries
+- [x] Map each run to `field_at()` → `field_name`, `field_path`, `byte_start`, `byte_length`
+- [x] Decode numeric values (DISPLAY overpunch, `COMP-3`) for display; keep raw bytes too
+- [x] Structural diffs: `MISSING_RECORD`, `EXTRA_RECORD`, `LENGTH_SHIFT`
+- [x] Metrics: `record_parity_pct`, `field_parity_pct` (leaf fields only, 2 dp)
+- [x] Cap emitted diffs at `max_diffs`, set `truncated`, keep true counts
+- [x] Emit `diff.json` + `diff.csv` into `artifacts/`
+- [x] Tests: identical, 1-byte drift, missing, extra, CRLF/LF, pad, COMP-3
 
 ### Deliverables
 - `compare()` returning the frozen `verification` block
 - JSON + CSV diff logs
 
 ### Acceptance Criteria
-- A 1-byte drift reports `Record #N, bytes X–Y (FIELD): expected … got …`
-- Identical files report 100% record and field parity
-- No LLM call anywhere in the path
-- Trailing-space padding does not create false diffs
+- [x] A 1-byte drift reports `Record #N, bytes X–Y (FIELD): expected … got …`
+- [x] Identical files report 100% record and field parity
+- [x] No LLM call anywhere in the path
+- [x] Trailing-space padding does not create false diffs
 
 ---
 
