@@ -18,6 +18,11 @@ Aditya, Roshni and Vikas. These shapes are what `backend/layout_parser.py` and
 
 ## 2. `layout` block
 
+`layout` is the **output** record — the record written to `output.dat`, which is
+what the verifier maps diffs against. The pipeline also returns `input_layout`
+(the record read from the `.dat`), used only to validate input width; it is
+identical to `layout` when a program has a single record layout.
+
 ```json
 {
   "record_name": "TRAN-RECORD",

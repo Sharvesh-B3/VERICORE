@@ -92,7 +92,11 @@ def _cobc_invocation() -> tuple[str, list[str], dict[str, str]]:
         extra_env["LD_LIBRARY_PATH"] = str(lib)
         extra_env["COB_CONFIG_DIR"] = str(prefix / "usr" / "share" / "gnucobol" / "config")
         extra_env["COB_COPY_DIR"] = str(prefix / "usr" / "share" / "gnucobol" / "copy")
-        extra_args = [f"-I{prefix / 'usr' / 'include'}", f"-L{lib}"]
+        extra_args = [
+            f"-I{prefix / 'usr' / 'include'}",
+            f"-I{prefix / 'usr' / 'include' / 'x86_64-linux-gnu'}",
+            f"-L{lib}",
+        ]
         cobc = override or str(prefix / "usr" / "bin" / "cobc")
     else:
         cobc = override or shutil.which("cobc") or "cobc"

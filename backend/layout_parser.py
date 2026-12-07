@@ -384,7 +384,7 @@ def _parse_clauses(rest: str) -> _Clauses:
 # --------------------------------------------------------------------------- #
 
 
-def _select_entry(entries: list[str]) -> str | None:
+def _select_entry(entries: list[str], preference: str = "input") -> str | None:
     fallback: str | None = None
     for entry in entries:
         match = _SELECT_RE.search(entry)
@@ -392,7 +392,7 @@ def _select_entry(entries: list[str]) -> str | None:
             continue
         name = match.group(1).upper()
         target = (match.group(2) or match.group(3) or "").lower()
-        if "input" in target:
+        if preference and preference.lower() in target:
             return name
         if fallback is None:
             fallback = name
@@ -490,8 +490,14 @@ def _assign(
 # --------------------------------------------------------------------------- #
 
 
-def parse_cobol(path: str | Path) -> Layout:
-    """Parse the input record layout out of a COBOL source file."""
+def parse_cobol(path: str | Path, *, assign_contains: str = "input") -> Layout:
+    """Parse a record layout out of a COBOL source file.
+
+    ``assign_contains`` chooses which ``SELECT ... ASSIGN TO`` file to follow.
+    Use ``"input"`` for the record read from the ``.dat``, ``"output"`` for the
+    record written to ``output.dat`` (falls back to the same record if the
+    program has only one ``SELECT``).
+    """
     path = Path(path)
     if not path.exists():
         raise LayoutError(f"source not found: {path}")
@@ -500,7 +506,7 @@ def parse_cobol(path: str | Path) -> Layout:
     if not entries:
         raise LayoutError(f"no COBOL data entries found in {path}")
 
-    select_name = _select_entry(entries)
+    select_name = _select_entry(entries, assign_contains)
     start = _record_start(entries, select_name)
     if start is None:
         raise LayoutError(f"no 01/77 record found in {path}")

@@ -13,7 +13,7 @@
   "first_divergence": {
     "record_index": 1,
     "byte_start": 4,
-    "field_name": "IN-AMT"
+    "field_name": "OUT-AMT"
   },
   "truncated": false,
   "diffs": [
@@ -23,8 +23,8 @@
       "byte_start": 4,
       "byte_length": 7,
       "byte_end": 10,
-      "field_name": "IN-AMT",
-      "field_path": "IN-REC.IN-AMT",
+      "field_name": "OUT-AMT",
+      "field_path": "OUT-REC.OUT-AMT",
       "expected_raw": "0012345",
       "actual_raw": "0012346",
       "expected_value": "123.45",

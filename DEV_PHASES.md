@@ -201,22 +201,30 @@ other files landing.
 ## Phase 5 — Rounding-Defect Demo & Hardening
 
 **Goal:** The money shot — detect an injected 1-cent drift and prove recovery.
+**Status:** ✅ DONE (see commit `feat(phase-5)`) using a self-contained stand-in
+(`examples/rounding/`) since Vikas's CBACT04C is not in the repo yet. Swapping in
+his corpus later requires no code change.
 
 ### Tasks
-- [ ] Take Vikas's CBACT04C + injected rounding-defect corpus
-- [ ] Confirm verifier reports the exact record, byte range and field
-- [ ] Patch the Python in-browser → `Re-Run & Re-Verify` → 100% parity
-- [ ] Harden: empty `.dat`, oversized `.dat`, missing output, malformed `.cbl`
-- [ ] Performance sanity: large corpus within demo-time budget
-- [ ] Write short module-level docstrings for handoff
+- [x] Take Vikas's CBACT04C + injected rounding-defect corpus — **stand-in built**
+      (`examples/rounding/INTEREST.cbl`, half-up `COMPUTE ... ROUNDED`)
+- [x] Confirm verifier reports the exact record, byte range and field
+      (`Record #1, bytes 19-27 (OUT-INT): expected 61.73 got 61.72`)
+- [x] Patch the Python in-browser → `Re-Run & Re-Verify` → 100% parity
+      — proven at pipeline level (`ROUND_HALF_EVEN` → `ROUND_HALF_UP`, ref cached)
+- [x] Harden: empty `.dat`, oversized `.dat`, missing output, malformed `.cbl`
+- [x] Performance sanity: 1000 records verified in ~0.25 s
+- [x] Write short module-level docstrings for handoff
 
 ### Deliverables
-- Reproducible demo script / click-path
-- Tested both the "before" (drift) and "after" (parity) states
+- `examples/rounding/` (CBL + corpus + defective/fixed candidates + README)
+- `scripts/run_rounding_demo.py` → writes `docs/rounding_demo.json`
+- `tests/test_rounding_demo.py`
 
 ### Acceptance Criteria
-- Drift → exact localization → patch → 100.00% parity, all offline
-- Demo survives a fresh `/tmp` and a cold start
+- [x] Drift → exact localization → patch → 100.00% parity, all offline
+- [x] Demo survives a fresh `/tmp` and a cold start
+- [x] Injectable later into CBACT04C without changing the comparator
 
 ---
 

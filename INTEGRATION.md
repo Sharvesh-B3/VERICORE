@@ -46,6 +46,10 @@ result = pipeline.verify_job(job_id, cobol_path, dat_path, edited_python_code)
 `run_reference` is cached per job (keyed by the `.dat` SHA-256), so `/reverify`
 never recompiles or re-runs COBOL — only the Python candidate and the comparator.
 
+Both layouts are parsed automatically: `layout` is the **output** record used for
+diffs, `input_layout` is the record read from `.dat` (used only for width
+validation). When a program has one record layout they are identical.
+
 ### Status → HTTP mapping
 
 | `result["status"]` | HTTP | Notes |

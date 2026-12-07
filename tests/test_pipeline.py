@@ -54,7 +54,7 @@ class PipelineTests(unittest.TestCase):
     def test_drift_then_fix(self) -> None:
         drift = pipeline.verify_job(self.job_id, self.cbl, self.dat, DRIFT_CANDIDATE)
         self.assertEqual(drift["status"], "BYTE_DRIFT")
-        self.assertEqual(drift["verification"]["first_divergence"]["field_name"], "IN-AMT")
+        self.assertEqual(drift["verification"]["first_divergence"]["field_name"], "OUT-AMT")
         diff = drift["verification"]["diffs"][0]
         self.assertEqual(diff["expected_value"], "123.45")
         self.assertEqual(diff["actual_value"], "123.46")
@@ -81,6 +81,19 @@ class PipelineTests(unittest.TestCase):
         result = pipeline.verify_job(self.job_id, self.cbl, self.dat, "raise SystemExit(1)\n")
         error = result["errors"][0]
         self.assertEqual(set(error), {"kind", "stage", "message", "detail", "line"})
+
+    def test_empty_input(self) -> None:
+        empty_candidate = (
+            "from pathlib import Path\n"
+            'records = [r for r in Path("input.dat").read_bytes().split(b"\\n") if r]\n'
+            'Path("output.dat").write_bytes(b"\\n".join(records))\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty.dat"
+            empty.write_bytes(b"")
+            result = pipeline.verify_job(self.job_id, self.cbl, empty, empty_candidate)
+        self.assertEqual(result["status"], "OK", result["errors"])
+        self.assertEqual(result["verification"]["records_expected"], 0)
 
 
 if __name__ == "__main__":

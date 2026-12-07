@@ -47,6 +47,7 @@ def verify_job(
         "job_id": job_id,
         "status": OK,
         "layout": None,
+        "input_layout": None,
         "verification": None,
         "reference": None,
         "candidate": None,
@@ -55,9 +56,14 @@ def verify_job(
 
     # 1. Layout + input validation
     try:
-        layout = parse_cobol(cobol_path)
-        result["layout"] = layout.to_dict()
-        validate_dat(layout, dat_path)
+        input_layout = parse_cobol(cobol_path, assign_contains="input")
+        try:
+            output_layout = parse_cobol(cobol_path, assign_contains="output")
+        except LayoutError:
+            output_layout = input_layout
+        result["layout"] = output_layout.to_dict()
+        result["input_layout"] = input_layout.to_dict()
+        validate_dat(input_layout, dat_path)
     except InputInvalid as exc:
         result["status"] = INPUT_INVALID
         result["errors"].append(_error(INPUT_INVALID, "layout", str(exc)))
@@ -97,7 +103,7 @@ def verify_job(
     verification = verifier.compare(
         reference.output_path,
         candidate.output_path,
-        layout,
+        output_layout,
         max_diffs=max_diffs,
         artifacts_dir=artifacts_dir,
     )

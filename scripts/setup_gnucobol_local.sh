@@ -11,8 +11,9 @@ DEB_DIR="${VERICORE_DEB_DIR:-/tmp/opencode/cobol-debs}"
 mkdir -p "$DEB_DIR" "$PREFIX"
 cd "$DEB_DIR"
 
-# gnucobol3 ships cobc; libcob4t64 is the runtime; libcob4-dev has libcob.h.
-apt-get download gnucobol3 libcob4t64 libcob4-dev
+# gnucobol3 ships cobc; libcob4t64 is the runtime; libcob4-dev has libcob.h;
+# libgmp-dev provides gmp.h (needed by generated arithmetic code).
+apt-get download gnucobol3 libcob4t64 libcob4-dev libgmp-dev libgmp10
 
 for f in ./*.deb; do
   dpkg-deb -x "$f" "$PREFIX"

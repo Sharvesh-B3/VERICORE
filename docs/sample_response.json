@@ -2,6 +2,131 @@
   "job_id": "sample",
   "status": "BYTE_DRIFT",
   "layout": {
+    "record_name": "OUT-REC",
+    "record_width": 20,
+    "source_file": "minimal.cbl",
+    "warnings": [],
+    "fields": [
+      {
+        "level": 1,
+        "name": "OUT-REC",
+        "path": "OUT-REC",
+        "pic": null,
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 20,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-ID",
+        "path": "OUT-REC.OUT-ID",
+        "pic": "9(03)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 3,
+        "end_byte": 3,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-AMT",
+        "path": "OUT-REC.OUT-AMT",
+        "pic": "9(05)V99",
+        "usage": "DISPLAY",
+        "start_byte": 4,
+        "byte_length": 7,
+        "end_byte": 10,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-NAME",
+        "path": "OUT-REC.OUT-NAME",
+        "pic": "X(10)",
+        "usage": "DISPLAY",
+        "start_byte": 11,
+        "byte_length": 10,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "OUT-REC",
+      "path": "OUT-REC",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 20,
+      "end_byte": 20,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
+      "children": [
+        {
+          "level": 5,
+          "name": "OUT-ID",
+          "path": "OUT-REC.OUT-ID",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 3,
+          "end_byte": 3,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "OUT-AMT",
+          "path": "OUT-REC.OUT-AMT",
+          "pic": "9(05)V99",
+          "usage": "DISPLAY",
+          "start_byte": 4,
+          "byte_length": 7,
+          "end_byte": 10,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "OUT-NAME",
+          "path": "OUT-REC.OUT-NAME",
+          "pic": "X(10)",
+          "usage": "DISPLAY",
+          "start_byte": 11,
+          "byte_length": 10,
+          "end_byte": 20,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        }
+      ]
+    }
+  },
+  "input_layout": {
     "record_name": "IN-REC",
     "record_width": 20,
     "source_file": "minimal.cbl",
@@ -141,7 +266,7 @@
     "first_divergence": {
       "record_index": 1,
       "byte_start": 4,
-      "field_name": "IN-AMT"
+      "field_name": "OUT-AMT"
     },
     "truncated": false,
     "diffs": [
@@ -151,8 +276,8 @@
         "byte_start": 4,
         "byte_length": 7,
         "byte_end": 10,
-        "field_name": "IN-AMT",
-        "field_path": "IN-REC.IN-AMT",
+        "field_name": "OUT-AMT",
+        "field_path": "OUT-REC.OUT-AMT",
         "expected_raw": "0012345",
         "actual_raw": "0012346",
         "expected_value": "123.45",
@@ -174,7 +299,7 @@
     "stdout": "",
     "stderr": "",
     "output_path": "/tmp/vericore_sample/cobol/output.dat",
-    "duration_ms": 9,
+    "duration_ms": 6,
     "workdir": "/tmp/vericore_sample/cobol",
     "error_line": null,
     "cached": false
@@ -187,7 +312,7 @@
     "stdout": "",
     "stderr": "",
     "output_path": "/tmp/vericore_sample/python/output.dat",
-    "duration_ms": 73,
+    "duration_ms": 52,
     "workdir": "/tmp/vericore_sample/python",
     "error_line": null,
     "cached": false
