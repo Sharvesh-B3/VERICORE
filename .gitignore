@@ -5,3 +5,11 @@ __pycache__/
 *.egg-info/
 /tmp/
 artifacts/
+
+# build / runtime junk
+*.zip
+*.exe
+*.db
+*.sqlite
+node_modules/
+.env
