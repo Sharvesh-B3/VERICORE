@@ -1,0 +1,285 @@
+{
+  "job_id": "job_demo_0001",
+  "status": "BYTE_DRIFT",
+  "cobol_source": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CBACT04C.\n       ENVIRONMENT DIVISION.\n       INPUT-OUTPUT SECTION.\n       FILE-CONTROL.\n           SELECT IN-FILE ASSIGN TO \"input.dat\" ORGANIZATION IS LINE SEQUENTIAL.\n           SELECT OUT-FILE ASSIGN TO \"output.dat\" ORGANIZATION IS LINE SEQUENTIAL.\n       DATA DIVISION.\n       FILE SECTION.\n       FD IN-FILE.\n       01 IN-RECORD PIC X(100).\n       FD OUT-FILE.\n       01 ACCT-RECORD.\n          05 ACCT-ID   PIC 9(11).\n          05 ACCT-BAL  PIC S9(09)V99 COMP-3.\n          05 INT-RATE  PIC 9(02)V99.\n          05 INT-AMT   PIC S9(09)V99 COMP-3.\n          05 FILLER    PIC X(73).\n       PROCEDURE DIVISION.\n       MAIN-PARA.\n           OPEN INPUT IN-FILE OUTPUT OUT-FILE.\n           PERFORM READ-PARA UNTIL WS-EOF = 'Y'.\n       READ-PARA.\n           READ IN-FILE AT END MOVE 'Y' TO WS-EOF.\n       INTEREST-PARA.\n           COMPUTE INT-AMT ROUNDED = ACCT-BAL * INT-RATE / 1200.\n       WRITE-PARA.\n           WRITE ACCT-RECORD.\n       NEG-BAL-PARA.\n           IF ACCT-BAL < 0 MOVE ZERO TO INT-AMT.\n       EXIT-PARA.\n           CLOSE IN-FILE OUT-FILE. STOP RUN.",
+  "python_code": "import sys\nfrom decimal import Decimal, ROUND_DOWN\nfrom layout_io import parse_record, format_record  # fixed-width COMP-3 helpers\n\nRATE_DIV = Decimal(\"1200\")\nCENT = Decimal(\"0.01\")\n\ndef interest(balance, rate):\n    raw = balance * rate / RATE_DIV\n    return raw.quantize(CENT, rounding=ROUND_DOWN)\n\ndef main():\n    with open(\"input.dat\") as src, open(\"output.dat\", \"w\") as dst:\n        for line in src:\n            rec = parse_record(line)\n            rec[\"int_amt\"] = interest(rec[\"bal\"], rec[\"rate\"])\n            dst.write(format_record(rec) + \"\\n\")\n\nif __name__ == \"__main__\":\n    main()",
+  "layout": {
+    "record_name": "ACCT-RECORD",
+    "record_width": 100,
+    "source_file": "CBACT04C.cbl",
+    "warnings": [
+      "FILLER at level 5 is not mapped to a Python field"
+    ],
+    "fields": [
+      {
+        "level": 1,
+        "name": "ACCT-RECORD",
+        "path": "ACCT-RECORD",
+        "pic": null,
+        "usage": null,
+        "start_byte": 1,
+        "byte_length": 100,
+        "end_byte": 100,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-ID",
+        "path": "ACCT-RECORD.ACCT-ID",
+        "pic": "9(11)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 11,
+        "end_byte": 11,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-BAL",
+        "path": "ACCT-RECORD.ACCT-BAL",
+        "pic": "S9(09)V99",
+        "usage": "COMP-3",
+        "start_byte": 12,
+        "byte_length": 6,
+        "end_byte": 17,
+        "decimal_places": 2,
+        "sign": true,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "INT-RATE",
+        "path": "ACCT-RECORD.INT-RATE",
+        "pic": "9(02)V99",
+        "usage": "DISPLAY",
+        "start_byte": 18,
+        "byte_length": 4,
+        "end_byte": 21,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "INT-AMT",
+        "path": "ACCT-RECORD.INT-AMT",
+        "pic": "S9(09)V99",
+        "usage": "COMP-3",
+        "start_byte": 22,
+        "byte_length": 6,
+        "end_byte": 27,
+        "decimal_places": 2,
+        "sign": true,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "FILLER",
+        "path": "ACCT-RECORD.FILLER",
+        "pic": "X(73)",
+        "usage": "DISPLAY",
+        "start_byte": 28,
+        "byte_length": 73,
+        "end_byte": 100,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "ACCT-RECORD",
+      "children": [
+        {
+          "level": 5,
+          "name": "ACCT-ID",
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-BAL",
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "INT-RATE",
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "INT-AMT",
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "FILLER",
+          "children": []
+        }
+      ]
+    }
+  },
+  "verification": {
+    "status": "BYTE_DRIFT",
+    "record_parity_pct": 97.0,
+    "field_parity_pct": 99.25,
+    "records_expected": 100,
+    "records_actual": 100,
+    "diff_counts": {
+      "value_mismatch": 3,
+      "missing": 0,
+      "extra": 0,
+      "length_shift": 0
+    },
+    "first_divergence": {
+      "record_index": 14,
+      "byte_start": 22,
+      "field_name": "INT-AMT"
+    },
+    "truncated": false,
+    "diffs": [
+      {
+        "record_index": 14,
+        "kind": "VALUE_MISMATCH",
+        "byte_start": 22,
+        "byte_length": 6,
+        "byte_end": 27,
+        "field_name": "INT-AMT",
+        "field_path": "ACCT-RECORD.INT-AMT",
+        "expected_raw": "00 00 01 24 55 0C",
+        "actual_raw": "00 00 01 24 54 9C",
+        "expected_value": "1245.50",
+        "actual_value": "1245.49"
+      },
+      {
+        "record_index": 37,
+        "kind": "VALUE_MISMATCH",
+        "byte_start": 22,
+        "byte_length": 6,
+        "byte_end": 27,
+        "field_name": "INT-AMT",
+        "field_path": "ACCT-RECORD.INT-AMT",
+        "expected_raw": "00 00 00 08 73 5C",
+        "actual_raw": "00 00 00 08 73 4C",
+        "expected_value": "87.35",
+        "actual_value": "87.34"
+      },
+      {
+        "record_index": 82,
+        "kind": "VALUE_MISMATCH",
+        "byte_start": 22,
+        "byte_length": 6,
+        "byte_end": 27,
+        "field_name": "INT-AMT",
+        "field_path": "ACCT-RECORD.INT-AMT",
+        "expected_raw": "00 00 09 01 21 0C",
+        "actual_raw": "00 00 09 01 20 9C",
+        "expected_value": "9012.10",
+        "actual_value": "9012.09"
+      }
+    ],
+    "artifacts": {
+      "cobol_output": "/tmp/vericore_demo/cobol/output.dat",
+      "python_output": "/tmp/vericore_demo/python/output.dat",
+      "diff_json": "/tmp/vericore_demo/artifacts/diff.json",
+      "diff_csv": "/tmp/vericore_demo/artifacts/diff.csv"
+    }
+  },
+  "errors": [],
+  "telemetry": {
+    "model": "gemini-3.8-flash",
+    "latency_ms": 4210,
+    "tokens_in": 3180,
+    "tokens_out": 1240
+  },
+  "traceability_map": [
+    {
+      "block_id": "B1",
+      "cobol_paragraph": "MAIN-PARA",
+      "cobol_lines": [
+        20,
+        22
+      ],
+      "python_lines": [
+        12,
+        17
+      ],
+      "business_rule": "Open files and loop over records until end of file.",
+      "risk_flag": "NONE",
+      "review_status": "PENDING",
+      "fields": []
+    },
+    {
+      "block_id": "B2",
+      "cobol_paragraph": "READ-PARA",
+      "cobol_lines": [
+        23,
+        24
+      ],
+      "python_lines": [
+        14,
+        15
+      ],
+      "business_rule": "Read one fixed-width record per iteration.",
+      "risk_flag": "NONE",
+      "review_status": "PENDING",
+      "fields": []
+    },
+    {
+      "block_id": "B3",
+      "cobol_paragraph": "INTEREST-PARA",
+      "cobol_lines": [
+        25,
+        26
+      ],
+      "python_lines": [
+        8,
+        10
+      ],
+      "business_rule": "Monthly interest = balance x annual rate / 1200, ROUNDED (half-up).",
+      "risk_flag": "ROUNDING",
+      "review_status": "PENDING",
+      "fields": [
+        "INT-AMT"
+      ]
+    },
+    {
+      "block_id": "B4",
+      "cobol_paragraph": "WRITE-PARA",
+      "cobol_lines": [
+        27,
+        28
+      ],
+      "python_lines": [
+        16,
+        17
+      ],
+      "business_rule": "Pack COMP-3 fields and write the 100-byte record.",
+      "risk_flag": "COMP-3_PACKING",
+      "review_status": "PENDING",
+      "fields": [
+        "ACCT-BAL",
+        "INT-AMT"
+      ]
+    }
+  ],
+  "untested_branches": [
+    {
+      "cobol_paragraph": "NEG-BAL-PARA",
+      "cobol_lines": [
+        29,
+        30
+      ],
+      "reason": "No input record has a negative ACCT-BAL; sign handling is unverified."
+    }
+  ]
+}
