@@ -1,4 +1,10 @@
 {
+  "golden_output_convention": {
+    "env": "COB_LS_FIXED=1",
+    "line_ending": "LF",
+    "encoding": "UTF-8",
+    "trailing_spaces": "preserved_full_width"
+  },
   "samples": [
     {
       "id": "CBTRN02C",
@@ -6,7 +12,9 @@
       "description": "AWS CardDemo 350-byte fixed-width daily transaction validation and batch posting module.",
       "cbl_path": "samples/CBTRN02C.cbl",
       "dat_path": "samples/data/cbtrn02c/clean_input.dat",
+      "expected_output_path": "samples/data/cbtrn02c/clean_expected_output.dat",
       "edge_dat_path": "samples/data/cbtrn02c/edge_cases.dat",
+      "edge_expected_output_path": "samples/data/cbtrn02c/edge_expected_output.dat",
       "record_width": 350,
       "expected_outcome": "VERIFIED"
     },
@@ -16,7 +24,9 @@
       "description": "AWS CardDemo 80-byte interest accrual batch module exercising COBOL ROUNDED (HALF-UP) arithmetic.",
       "cbl_path": "samples/CBACT04C.cbl",
       "dat_path": "samples/data/cbact04c/clean_input.dat",
+      "expected_output_path": "samples/data/cbact04c/clean_expected_output.dat",
       "edge_dat_path": "samples/data/cbact04c/edge_cases.dat",
+      "edge_expected_output_path": "samples/data/cbact04c/edge_expected_output.dat",
       "record_width": 80,
       "expected_outcome": "VERIFIED"
     },
@@ -26,6 +36,7 @@
       "description": "Pre-staged half-cent (.005) tie dataset demonstrating 1-cent ROUND_HALF_EVEN drift at bytes 32-40 (ACCT-CALC-INT) and live repair to 100% parity.",
       "cbl_path": "samples/CBACT04C.cbl",
       "dat_path": "samples/data/rounding_defect_demo/input.dat",
+      "expected_output_path": "samples/data/rounding_defect_demo/expected_output.dat",
       "faulty_python_path": "samples/data/rounding_defect_demo/faulty_cbact04c.py",
       "record_width": 80,
       "expected_outcome": "DRIFT_DETECTED",
