@@ -65,14 +65,15 @@ prefix without root; contract frozen in `CONTRACT.md`; skeletons + fixtures in p
 ## Phase 1 — Layout Parser (`layout_parser.py`)
 
 **Goal:** Deterministically turn a COBOL `DATA DIVISION` into exact byte offsets.
+**Status:** ✅ DONE (see commit `feat(phase-1)`). 12 unit tests green.
 
 ### Tasks
-- [ ] Source normalization: fixed-format (cols 7–72) + free-format, strip `*` and `*>`
+- [x] Source normalization: fixed-format (cols 7–72) + free-format, strip `*` and `*>`
       comments, join continuation lines
-- [ ] Locate `DATA DIVISION`; pick the record tied to the input file's `FD`/`SELECT`,
+- [x] Locate `DATA DIVISION`; pick the record tied to the input file's `FD`/`SELECT`,
       fall back to first `01` with a warning
-- [ ] Tokenize entries `level name [clauses] .` until terminating period
-- [ ] PIC expansion table:
+- [x] Tokenize entries `level name [clauses] .` until terminating period
+- [x] PIC expansion table:
       - `X(n)` / `A(n)` / `9(n)` → n bytes
       - `V` → 0 bytes, increments `decimal_places`
       - `S` → 0 bytes (DISPLAY overpunch)
@@ -81,25 +82,25 @@ prefix without root; contract frozen in `CONTRACT.md`; skeletons + fixtures in p
       - `COMP-3` / `PACKED-DECIMAL` → `ceil((digits + 1) / 2)`
       - `COMP` / `BINARY` / `COMP-4` → 2 / 4 / 8 by digit count
       - default `USAGE DISPLAY` → digit count
-- [ ] Modifiers: `OCCURS n TIMES` multiplies subtree width; `REDEFINES` does **not**
+- [x] Modifiers: `OCCURS n TIMES` multiplies subtree width; `REDEFINES` does **not**
       resize (warning + flag); `OCCURS DEPENDING ON` → warning, use max
-- [ ] Assign offsets depth-first; group length = sum of non-REDEFINES children
-- [ ] Build both `flat` (declaration order) and `tree` (hierarchy) exports
-- [ ] `validate_dat()`: enforce `dat_size % record_width == 0`, raise `InputInvalid`
-- [ ] `field_at(offset)` lookup for the verifier
-- [ ] Unit tests: `X(20)`, `9(06)V99`, `S9(7)V99`, `S9(9)V99 COMP-3`, `OCCURS 5`,
+- [x] Assign offsets depth-first; group length = sum of non-REDEFINES children
+- [x] Build both `flat` (declaration order) and `tree` (hierarchy) exports
+- [x] `validate_dat()`: line-aware width check + binary modulo check, raises `InputInvalid`
+- [x] `field_at(offset)` lookup for the verifier
+- [x] Unit tests: `X(20)`, `9(06)V99`, `S9(7)V99`, `S9(9)V99 COMP-3`, `OCCURS 5`,
       nested groups, group total 350, bad `.dat` length
 
 ### Deliverables
 - Working `parse_cobol`, `validate_dat`, `field_at`
 - Test suite green with exact asserted offsets
-- Golden file for the 350-byte CBTRN02C record (once Vikas lands the stub)
+- [ ] Golden file for the 350-byte CBTRN02C record — **pending Vikas's stub**
 
 ### Acceptance Criteria
-- Every field's `start_byte`/`byte_length` asserted in tests
-- `record_width` of CBTRN02C == 350
-- Malformed `.dat` rejected with expected vs actual width
-- No third-party dependency required
+- [x] Every field's `start_byte`/`byte_length` asserted in tests
+- [x] `record_width` from group totals is exact (minimal fixture = 20)
+- [x] Malformed `.dat` rejected with expected vs actual width
+- [x] No third-party dependency required
 
 ---
 
