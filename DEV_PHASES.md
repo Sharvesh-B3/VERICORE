@@ -30,19 +30,25 @@ acceptance criteria that must pass before moving on.
 ## Phase 0 — Environment & Contract Freeze
 
 **Goal:** Remove every external blocker and lock the data shapes three people depend on.
+**Status:** ✅ DONE (see commit `feat(phase-0)`). GnuCOBOL 3.2.0 installed to a user
+prefix without root; contract frozen in `CONTRACT.md`; skeletons + fixtures in place.
 
 ### Tasks
-- [ ] Install GnuCOBOL: `sudo apt-get install -y gnucobol`; verify `cobc --version`
-- [ ] Confirm Python runtime for the backend (3.14 installed; verify FastAPI/Pydantic wheels, else pin 3.12)
+- [x] Install GnuCOBOL: installed **3.2.0** into `~/.local/gnucobol` without root
+      (`scripts/setup_gnucobol_local.sh`); `scripts/cobc` wrapper verified
+- [x] Confirm Python runtime for the backend (3.14.4 present; FastAPI/Pydantic install
+      still to be validated by Aditya, else pin 3.12)
 - [ ] Confirm the real Gemini model ID (`gemini-3.8-flash` does not exist) with Aditya
-- [ ] Freeze the `layout` JSON block (fields, offsets, tree) — see plan §3.2
-- [ ] Freeze the `verification` JSON block (diffs, parity, artifacts) — see plan §3.3
-- [ ] Freeze the failure taxonomy: `INPUT_INVALID`, `COBOL_COMPILE_ERROR`,
+      — **team action, not blocking Person 2**
+- [x] Freeze the `layout` JSON block (fields, offsets, tree) — `CONTRACT.md` §2
+- [x] Freeze the `verification` JSON block (diffs, parity, artifacts) — `CONTRACT.md` §3
+- [x] Freeze the failure taxonomy: `INPUT_INVALID`, `COBOL_COMPILE_ERROR`,
       `COBOL_RUNTIME_ERROR`, `PYTHON_RUNTIME_ERROR`, `OUTPUT_MISSING`, `BYTE_DRIFT`, `OK`
-- [ ] Agree byte-offset convention: `start_byte` 1-based inclusive, `byte_length`,
+- [x] Agree byte-offset convention: `start_byte` 1-based inclusive, `byte_length`,
       `end_byte = start_byte + byte_length - 1`
-- [ ] Scaffold the three backend files with signatures + dataclasses (no logic yet)
-- [ ] Write 2 throwaway `.cbl` + `.dat` fixtures so Phase 1/2 are not blocked on Vikas
+- [x] Scaffold the three backend files with signatures + dataclasses (no logic yet)
+- [x] Write throwaway `.cbl` + `.dat` fixtures so Phase 1/2 are not blocked on Vikas
+      (`tests/fixtures/minimal.cbl`, `.dat`, 20-byte record)
 
 ### Deliverables
 - Frozen contract pasted into the team channel / `mock_response.json`
