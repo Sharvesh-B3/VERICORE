@@ -5,3 +5,12 @@ __pycache__/
 *.egg-info/
 /tmp/
 artifacts/
+
+# Person 1: secrets and runtime state
+.env
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+# Defensive: per-job sandboxes if VERICORE_TMP is ever unset.
+/vericore_*/
