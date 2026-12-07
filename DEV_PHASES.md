@@ -107,29 +107,30 @@ prefix without root; contract frozen in `CONTRACT.md`; skeletons + fixtures in p
 ## Phase 2 — Sandbox Runner (`runner.py`)
 
 **Goal:** Run the original COBOL and the generated Python in isolated, time-boxed dirs.
+**Status:** ✅ DONE (see commit `feat(phase-2)`). 8 runner tests green against real `cobc`.
 
 ### Tasks
-- [ ] `prepare_workspace(job_id)` → `/tmp/vericore_<id>/{cobol,python,artifacts}`
-- [ ] Copy `input.dat` into both subdirs; compile in `cobol/`
-- [ ] Compile: `cobc -x -o prog src.cbl` (30 s timeout), capture stderr
-- [ ] Classify compile failure → `COBOL_COMPILE_ERROR` (+ first error line)
-- [ ] Execute `./prog` (5 s timeout); execute `sys.executable gen.py`
-- [ ] Apply rlimits via `preexec_fn`: `RLIMIT_AS` 512 MB, `RLIMIT_CPU` 5 s,
-      `RLIMIT_FSIZE` 64 MB; minimal `env`
-- [ ] `TimeoutExpired` → `TIMEOUT`, distinct from `RUNTIME_ERROR`
-- [ ] Missing `output.dat` after zero exit → `OUTPUT_MISSING`; glob `*.dat` fallback
-- [ ] Cache the reference run per job so `/reverify` never recompiles COBOL
-- [ ] Tests: happy path, compile error, infinite loop, missing output
+- [x] `prepare_workspace(job_id)` → `/tmp/vericore_<id>/{cobol,python,artifacts}`
+- [x] Copy `input.dat` into both subdirs; compile in `cobol/`
+- [x] Compile: `cobc -x -o prog src.cbl` (30 s timeout), capture stderr
+- [x] Classify compile failure → `COBOL_COMPILE_ERROR` (+ first error line)
+- [x] Execute `./prog` (5 s timeout); execute `sys.executable gen.py`
+- [x] Apply rlimits via `preexec_fn`: `RLIMIT_AS` 512 MB, `RLIMIT_CPU` 5 s,
+      `RLIMIT_FSIZE` 64 MB, `RLIMIT_NOFILE` 64; minimal `env`
+- [x] `TimeoutExpired` → `TIMEOUT`, distinct from `RUNTIME_ERROR`
+- [x] Missing `output.dat` after zero exit → `OUTPUT_MISSING`; glob `*.dat` fallback
+- [x] Cache the reference run per job (input SHA-256 keyed) so `/reverify` never recompiles
+- [x] Tests: happy path, compile error, infinite loop, missing output
 
 ### Deliverables
 - `run_reference`, `run_candidate`, `cleanup`
 - Structured `RunResult` for Aditya to map into the failure taxonomy
 
 ### Acceptance Criteria
-- Real `.cbl` compiles and runs under `cobc -x` inside the sandbox
-- Compile error vs runtime error vs timeout are distinguishable
-- Second call for the same job reuses the cached reference
-- Documented honestly: process-level isolation, not a container/network sandbox
+- [x] Real `.cbl` compiles and runs under `cobc -x` inside the sandbox
+- [x] Compile error vs runtime error vs timeout are distinguishable
+- [x] Second call for the same job reuses the cached reference
+- [x] Documented honestly: process-level isolation, not a container/network sandbox
 
 ---
 
