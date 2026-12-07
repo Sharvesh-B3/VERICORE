@@ -20,7 +20,7 @@ VERICORE translates fixed-width legacy COBOL batch programs into standalone Pyth
     │   ├── verifier.py        # Zero-AI record & byte-offset comparator (Sharvesh)
     │   └── evaluate.py        # Fair Baseline vs. VERICORE benchmark harness (Vikas)
     ├── frontend/              # React + Vite + Tailwind review workbench (Roshni)
-    ├── samples/               # Ported AWS CardDemo modules, .dat corpora & defect demo (Vikas)
+    ├── samples/               # Ported AWS CardDemo modules, manifest, .dat corpora & defect demo (Vikas)
     ├── benchmarks/            # results.json & results.csv evaluation outputs (Vikas)
     └── README.md              # Setup, licensing, scope & reproduction runbook (Vikas)
 
@@ -64,7 +64,7 @@ Configure `GEMINI_API_KEY` inside `backend/.env` and start the FastAPI server:
 ## 3. Reproducing the Live Demo & Benchmarks
 
 ### Live Defect-Injection & Repair Demo
-1. Open the VERICORE UI (`http://localhost:5173`) and select **`Rounding Defect Demo`** from the One-Click Sample Selector (or upload `samples/CBACT04C.cbl` + `samples/data/rounding_defect_demo/input.dat`).
+1. Open the VERICORE UI (`http://localhost:5173`) and select **`Rounding Defect Demo`** from the One-Click Sample Selector (backed by `samples/manifest.json`).
 2. VERICORE compiles and runs `CBACT04C.cbl` via GnuCOBOL (`cobc -x`) alongside the candidate Python script, pinpointing the exact 1-cent Banker's rounding drift (`ROUND_HALF_EVEN` vs. COBOL `ROUND_HALF_UP`) at **Record #1–2, bytes 32–40 (`ACCT-CALC-INT`)**.
 3. Patch `ROUND_HALF_EVEN` to `ROUND_HALF_UP` in the inline Python editor and click **Re-Run & Re-Verify** (zero Gemini tokens spent) to reach **100% record & field parity**.
 4. Approve all mapped blocks to unlock **Export Verified Python & JSON/CSV Receipt**.
@@ -74,7 +74,7 @@ Configure `GEMINI_API_KEY` inside `backend/.env` and start the FastAPI server:
     # Offline deterministic verification against live GnuCOBOL binaries:
     python backend/evaluate.py --mode standalone
 
-    # Full end-to-end benchmark against live FastAPI + gemini-3.8-flash:
+    # Full end-to-end benchmark (real single-shot Gemini baseline vs. live FastAPI /api/modernize):
     python backend/evaluate.py --mode live --api-base http://127.0.0.1:8000
 
 Outputs are written to `benchmarks/results.json` and `benchmarks/results.csv`.
