@@ -257,6 +257,7 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
             if input_layout_json
             else None
         ),
+        layout_source=report.get("layout_source"),
         verification=verification,
         reference=(
             schemas.RunBlock.model_validate(report["reference"])
@@ -406,13 +407,24 @@ def _load_sample(sample_id: str) -> tuple[bytes, bytes, str]:
 
     tried: list[str] = []
 
+    def path_for(value: str) -> Path:
+        candidate = Path(str(value))
+        if candidate.is_absolute():
+            return candidate.resolve()
+        # Manifest paths are documented relative to the repo root
+        # (``samples/...``), while directory fallbacks are relative to samples/.
+        repo_relative = (REPO_ROOT / candidate).resolve()
+        if repo_relative.is_file():
+            return repo_relative
+        return (SAMPLES_DIR / candidate).resolve()
+
     def resolve(entry: dict) -> tuple[bytes, bytes, str] | None:
         cbl_name = entry.get("cbl") or entry.get("cbl_path") or entry.get("program")
         dat_name = entry.get("dat") or entry.get("dat_path") or entry.get("input")
         if not cbl_name or not dat_name:
             return None
-        cbl_path = (SAMPLES_DIR / str(cbl_name)).resolve()
-        dat_path = (SAMPLES_DIR / str(dat_name)).resolve()
+        cbl_path = path_for(cbl_name)
+        dat_path = path_for(dat_name)
         tried.append(f"{cbl_path} + {dat_path}")
         if cbl_path.is_file() and dat_path.is_file():
             return cbl_path.read_bytes(), dat_path.read_bytes(), safe
@@ -505,8 +517,16 @@ def health() -> dict:
 def modernize(
     cbl: UploadFile | None = File(None),
     dat: UploadFile | None = File(None),
+    cobol_file: UploadFile | None = File(None),
+    data_file: UploadFile | None = File(None),
+    dat_file: UploadFile | None = File(None),
     sample_id: str | None = Form(None),
 ):
+    # Accept every multipart spelling used by the team: the backend's own
+    # ``cbl``/``dat``, the UI's ``cobol_file``/``dat_file``, and the
+    # evaluator's ``cobol_file``/``data_file``.
+    cbl = cbl or cobol_file
+    dat = dat or data_file or dat_file
     try:
         cbl_bytes, dat_bytes, module_hint = _resolve_inputs(cbl, dat, sample_id)
     except RequestError as exc:

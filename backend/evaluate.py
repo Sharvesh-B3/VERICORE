@@ -208,8 +208,19 @@ def run_cobol_reference(cbl_path: Path, dat_path: Path) -> List[str]:
         exe_name = "prog.exe" if platform.system() == "Windows" else "prog"
         env = get_cobol_env()
 
+        # Reuse Person 2's toolchain discovery (no-root Linux prefix, MSYS2/UCRT64,
+        # VERICORE_COBC) instead of assuming a bare ``cobc`` is on PATH.
+        try:
+            from backend import runner
+
+            cobc, cobc_flags, toolchain_env = runner._cobc_invocation()
+            env.update({key: str(value) for key, value in toolchain_env.items()})
+            cobc_cmd = [cobc, *cobc_flags]
+        except Exception:
+            cobc_cmd = ["cobc"]
+
         comp = subprocess.run(
-            ["cobc", "-x", cbl_path.name, "-o", exe_name],
+            [*cobc_cmd, "-x", cbl_path.name, "-o", exe_name],
             cwd=tmp_path,
             env=env,
             capture_output=True,
@@ -330,10 +341,10 @@ def verify_via_deterministic_core(
             ver = _to_dict(res.get("verification", res))
             return {
                 "engine": "backend.pipeline.verify_job",
-                "total_records": ver.get("total_records", 0),
+                "total_records": ver.get("records_expected", ver.get("total_records", 0)),
                 "record_parity_pct": float(ver.get("record_parity_pct", 0.0)),
                 "field_parity_pct": float(ver.get("field_parity_pct", 0.0)),
-                "mismatches": ver.get("mismatches", []),
+                "mismatches": ver.get("mismatches", ver.get("diffs", [])),
             }
     except Exception:
         return None
@@ -528,7 +539,10 @@ def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
             v_ms = tel.get("latency_ms", 1450.0)
             v_retries = tel.get("retries", 0)
             v_status = api_res.get("status", "VERIFIED")
-            v_defect_caught = bool(case["has_injected_defect"] and len(ver.get("mismatches", [])) > 0)
+            v_defect_caught = bool(
+                case["has_injected_defect"]
+                and len(ver.get("diffs", ver.get("mismatches", []))) > 0
+            )
             engine_used = "POST /api/modernize"
         else:
             t0 = time.perf_counter()
