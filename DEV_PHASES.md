@@ -15,7 +15,7 @@ acceptance criteria that must pass before moving on.
 
 **Progress:** Phases 0–3 ✅ · Phase 4 ◑ (deterministic side done, REST/UI pending) ·
 Phases 5–6 ✅ · Real CardDemo samples integrated ✅
-**Tests:** 49 passing · **Branch:** `sharvesh` (integration branch: `dev`) · **Tag:** `v2-demo`
+**Tests:** 51 passing · **Branch:** `sharvesh` (integration branch: `dev`) · **Tag:** `v2-demo`
 
 ---
 
@@ -224,6 +224,9 @@ now passes end-to-end as well (`tests/test_samples.py`).
 - [x] Write short module-level docstrings for handoff
 - [x] `PIC X(n)` output records (CardDemo) map diffs through the input layout
       (`layout_source: "input_fallback"`)
+- [x] Cross-check Vikas's shipped `*_expected_output.dat` goldens
+      (`COB_LS_FIXED=1`, LF, full-width) against a live reference run —
+      byte-identical for all five datasets
 
 ### Deliverables
 - `examples/rounding/` (CBL + corpus + defective/fixed candidates + README)
@@ -286,7 +289,7 @@ backend/layout_parser.py   DATA DIVISION -> byte offsets
 backend/runner.py          isolated COBOL + Python execution
 backend/verifier.py        zero-AI byte comparator
 backend/pipeline.py        integration seam (layout -> run -> diff)
-tests/                     49 tests across parser/runner/verifier/pipeline/samples
+tests/                     51 tests across parser/runner/verifier/pipeline/samples
 samples/                   Vikas's CardDemo CBTRN02C / CBACT04C + corpora
 examples/rounding/         self-contained rounding-defect demo
 scripts/                   local GnuCOBOL install, demos, sample generator

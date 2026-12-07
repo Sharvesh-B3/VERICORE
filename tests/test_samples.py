@@ -6,6 +6,7 @@ checkout, so the deterministic-core tests still run standalone.
 
 from __future__ import annotations
 
+import json
 import unittest
 import uuid
 from pathlib import Path
@@ -18,8 +19,10 @@ SAMPLES = ROOT / "samples"
 CBACT04C = SAMPLES / "CBACT04C.cbl"
 CBTRN02C = SAMPLES / "CBTRN02C.cbl"
 DATA = SAMPLES / "data"
+MANIFEST = SAMPLES / "manifest.json"
 
 HAS_SAMPLES = CBACT04C.is_file() and CBTRN02C.is_file()
+HAS_MANIFEST = HAS_SAMPLES and MANIFEST.is_file()
 
 CBTRN02C_CANDIDATE = r'''
 from pathlib import Path
@@ -136,6 +139,52 @@ class SamplePipelineTests(unittest.TestCase):
         self.assertEqual(result["status"], "OK", result["errors"])
         self.assertEqual(result["verification"]["record_parity_pct"], 100.0)
         self.assertEqual(result["verification"]["field_parity_pct"], 100.0)
+
+
+@unittest.skipUnless(HAS_MANIFEST, "samples/manifest.json not present")
+class GoldenOutputTests(unittest.TestCase):
+    """Cross-check Vikas's shipped ``*_expected_output.dat`` against a live
+    GnuCOBOL reference run (COB_LS_FIXED=1, LF, trailing spaces preserved)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+    def _cases(self):
+        for entry in self.manifest["samples"]:
+            for dat_key, out_key in (
+                ("dat_path", "expected_output_path"),
+                ("edge_dat_path", "edge_expected_output_path"),
+            ):
+                if dat_key in entry and out_key in entry:
+                    yield entry, ROOT / entry[dat_key], ROOT / entry[out_key]
+
+    def test_manifest_convention(self) -> None:
+        convention = self.manifest["golden_output_convention"]
+        self.assertEqual(convention["env"], "COB_LS_FIXED=1")
+        self.assertEqual(convention["line_ending"], "LF")
+        self.assertEqual(convention["trailing_spaces"], "preserved_full_width")
+
+    def test_shipped_goldens_match_live_reference(self) -> None:
+        for entry, dat, golden in self._cases():
+            with self.subTest(sample=entry["id"], dat=dat.name):
+                self.assertTrue(dat.is_file(), dat)
+                self.assertTrue(golden.is_file(), golden)
+
+                job = "g" + uuid.uuid4().hex[:12]
+                try:
+                    result = runner.run_reference(job, ROOT / entry["cbl_path"], dat)
+                    self.assertTrue(result.ok, result.to_dict())
+                    live = result.output_path.read_bytes()
+                finally:
+                    runner.cleanup(job)
+
+                self.assertEqual(
+                    live, golden.read_bytes(),
+                    f"{entry['id']}/{dat.name}: live reference != shipped golden",
+                )
+                widths = {len(line) for line in live.split(b"\n") if line}
+                self.assertEqual(widths, {entry["record_width"]})
 
 
 class ToolchainEnvTests(unittest.TestCase):
