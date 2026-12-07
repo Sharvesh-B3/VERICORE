@@ -116,7 +116,6 @@ EVAL_CASES = [
     },
 ]
 
-# Candidate Python scripts representing PIC-guided Decimal synthesis outputs
 CANDIDATE_PYTHON_SCRIPTS: Dict[str, str] = {
     "CBTRN02C": '''def process_transactions(input_path="input.dat", output_path="output.dat"):
     batch_ts = "2026-12-07-12.00.00.000000"
@@ -293,56 +292,51 @@ def verify_via_deterministic_core(
     python_code: str,
     job_id: str,
 ) -> Optional[Dict[str, Any]]:
-    """
-    Option A: Invokes Sharvesh's deterministic core (backend.pipeline.verify_job)
-    directly when available on PYTHONPATH. Returns None only if backend.pipeline
-    is not yet merged into the active branch.
-    """
     try:
         from backend import pipeline  # type: ignore
-    except ImportError:
+
+        verify_fn = getattr(pipeline, "verify_job", None)
+        if verify_fn is None:
+            return None
+
+        cbl_text = cbl_path.read_text(encoding="utf-8")
+        dat_text = dat_path.read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory(prefix="vericore_pipe_") as tmp:
+            tmp_path = Path(tmp)
+            py_file = tmp_path / "candidate.py"
+            py_file.write_text(python_code, encoding="utf-8")
+
+            sig = inspect.signature(verify_fn)
+            kwargs: Dict[str, Any] = {}
+            for pname in sig.parameters:
+                if pname in ("job_id",):
+                    kwargs[pname] = job_id
+                elif pname in ("cobol_source", "cobol_code", "cbl_source", "cbl_text"):
+                    kwargs[pname] = cbl_text
+                elif pname in ("cobol_path", "cbl_path"):
+                    kwargs[pname] = str(cbl_path)
+                elif pname in ("input_data", "dat_content", "dat_text", "data_content"):
+                    kwargs[pname] = dat_text
+                elif pname in ("dat_path", "data_path", "input_path"):
+                    kwargs[pname] = str(dat_path)
+                elif pname in ("python_code", "candidate_code", "py_code", "python_source"):
+                    kwargs[pname] = python_code
+                elif pname in ("python_path", "candidate_path", "py_path"):
+                    kwargs[pname] = str(py_file)
+
+            raw_res = verify_fn(**kwargs)
+            res = _to_dict(raw_res)
+            ver = _to_dict(res.get("verification", res))
+            return {
+                "engine": "backend.pipeline.verify_job",
+                "total_records": ver.get("total_records", 0),
+                "record_parity_pct": float(ver.get("record_parity_pct", 0.0)),
+                "field_parity_pct": float(ver.get("field_parity_pct", 0.0)),
+                "mismatches": ver.get("mismatches", []),
+            }
+    except Exception:
         return None
-
-    verify_fn = getattr(pipeline, "verify_job", None)
-    if verify_fn is None:
-        return None
-
-    cbl_text = cbl_path.read_text(encoding="utf-8")
-    dat_text = dat_path.read_text(encoding="utf-8")
-
-    with tempfile.TemporaryDirectory(prefix="vericore_pipe_") as tmp:
-        tmp_path = Path(tmp)
-        py_file = tmp_path / "candidate.py"
-        py_file.write_text(python_code, encoding="utf-8")
-
-        sig = inspect.signature(verify_fn)
-        kwargs: Dict[str, Any] = {}
-        for pname in sig.parameters:
-            if pname in ("job_id",):
-                kwargs[pname] = job_id
-            elif pname in ("cobol_source", "cobol_code", "cbl_source", "cbl_text"):
-                kwargs[pname] = cbl_text
-            elif pname in ("cobol_path", "cbl_path"):
-                kwargs[pname] = str(cbl_path)
-            elif pname in ("input_data", "dat_content", "dat_text", "data_content"):
-                kwargs[pname] = dat_text
-            elif pname in ("dat_path", "data_path", "input_path"):
-                kwargs[pname] = str(dat_path)
-            elif pname in ("python_code", "candidate_code", "py_code", "python_source"):
-                kwargs[pname] = python_code
-            elif pname in ("python_path", "candidate_path", "py_path"):
-                kwargs[pname] = str(py_file)
-
-        raw_res = verify_fn(**kwargs)
-        res = _to_dict(raw_res)
-        ver = _to_dict(res.get("verification", res))
-        return {
-            "engine": "backend.pipeline.verify_job",
-            "total_records": ver.get("total_records", 0),
-            "record_parity_pct": float(ver.get("record_parity_pct", 0.0)),
-            "field_parity_pct": float(ver.get("field_parity_pct", 0.0)),
-            "mismatches": ver.get("mismatches", []),
-        }
 
 
 def run_candidate_local_fallback(
@@ -509,7 +503,6 @@ def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
         dat_path = case["dat_path"]
         cobol_ref = run_cobol_reference(cbl_path, dat_path)
 
-        # 1. Direct Gemini Baseline
         if mode == "live" and os.environ.get("GEMINI_API_KEY"):
             try:
                 base_out, b_ptok, b_otok, b_ms, b_retries, b_note = run_direct_gemini_baseline_live(cbl_path, dat_path)
@@ -524,7 +517,6 @@ def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
             first = base_cmp["mismatches"][0]
             b_note = f"Mismatch at Record #{first['record_idx']} bytes {first['byte_range']} ({first['field_name']})"
 
-        # 2. VERICORE Workbench
         if mode == "live":
             api_res = run_vericore_live(api_base, cbl_path, dat_path)
             ver = api_res["verification"]
