@@ -1,0 +1,196 @@
+{
+  "job_id": "sample",
+  "status": "BYTE_DRIFT",
+  "layout": {
+    "record_name": "IN-REC",
+    "record_width": 20,
+    "source_file": "minimal.cbl",
+    "warnings": [],
+    "fields": [
+      {
+        "level": 1,
+        "name": "IN-REC",
+        "path": "IN-REC",
+        "pic": null,
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 20,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-ID",
+        "path": "IN-REC.IN-ID",
+        "pic": "9(03)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 3,
+        "end_byte": 3,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-AMT",
+        "path": "IN-REC.IN-AMT",
+        "pic": "9(05)V99",
+        "usage": "DISPLAY",
+        "start_byte": 4,
+        "byte_length": 7,
+        "end_byte": 10,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-NAME",
+        "path": "IN-REC.IN-NAME",
+        "pic": "X(10)",
+        "usage": "DISPLAY",
+        "start_byte": 11,
+        "byte_length": 10,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "IN-REC",
+      "path": "IN-REC",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 20,
+      "end_byte": 20,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
+      "children": [
+        {
+          "level": 5,
+          "name": "IN-ID",
+          "path": "IN-REC.IN-ID",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 3,
+          "end_byte": 3,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "IN-AMT",
+          "path": "IN-REC.IN-AMT",
+          "pic": "9(05)V99",
+          "usage": "DISPLAY",
+          "start_byte": 4,
+          "byte_length": 7,
+          "end_byte": 10,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "IN-NAME",
+          "path": "IN-REC.IN-NAME",
+          "pic": "X(10)",
+          "usage": "DISPLAY",
+          "start_byte": 11,
+          "byte_length": 10,
+          "end_byte": 20,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        }
+      ]
+    }
+  },
+  "verification": {
+    "status": "BYTE_DRIFT",
+    "record_parity_pct": 66.67,
+    "field_parity_pct": 88.89,
+    "records_expected": 3,
+    "records_actual": 3,
+    "diff_counts": {
+      "value_mismatch": 1,
+      "missing": 0,
+      "extra": 0,
+      "length_shift": 0
+    },
+    "first_divergence": {
+      "record_index": 1,
+      "byte_start": 4,
+      "field_name": "IN-AMT"
+    },
+    "truncated": false,
+    "diffs": [
+      {
+        "record_index": 1,
+        "kind": "VALUE_MISMATCH",
+        "byte_start": 4,
+        "byte_length": 7,
+        "byte_end": 10,
+        "field_name": "IN-AMT",
+        "field_path": "IN-REC.IN-AMT",
+        "expected_raw": "0012345",
+        "actual_raw": "0012346",
+        "expected_value": "123.45",
+        "actual_value": "123.46"
+      }
+    ],
+    "artifacts": {
+      "cobol_output": "/tmp/vericore_sample/cobol/output.dat",
+      "python_output": "/tmp/vericore_sample/python/output.dat",
+      "diff_json": "/home/sharvesh/Documents/VERICORE/docs/sample/diff.json",
+      "diff_csv": "/home/sharvesh/Documents/VERICORE/docs/sample/diff.csv"
+    }
+  },
+  "reference": {
+    "stage": "reference",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_sample/cobol/output.dat",
+    "duration_ms": 9,
+    "workdir": "/tmp/vericore_sample/cobol",
+    "error_line": null,
+    "cached": false
+  },
+  "candidate": {
+    "stage": "candidate",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_sample/python/output.dat",
+    "duration_ms": 73,
+    "workdir": "/tmp/vericore_sample/python",
+    "error_line": null,
+    "cached": false
+  },
+  "errors": []
+}

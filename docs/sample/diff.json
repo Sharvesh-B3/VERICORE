@@ -1,0 +1,40 @@
+{
+  "status": "BYTE_DRIFT",
+  "record_parity_pct": 66.67,
+  "field_parity_pct": 88.89,
+  "records_expected": 3,
+  "records_actual": 3,
+  "diff_counts": {
+    "value_mismatch": 1,
+    "missing": 0,
+    "extra": 0,
+    "length_shift": 0
+  },
+  "first_divergence": {
+    "record_index": 1,
+    "byte_start": 4,
+    "field_name": "IN-AMT"
+  },
+  "truncated": false,
+  "diffs": [
+    {
+      "record_index": 1,
+      "kind": "VALUE_MISMATCH",
+      "byte_start": 4,
+      "byte_length": 7,
+      "byte_end": 10,
+      "field_name": "IN-AMT",
+      "field_path": "IN-REC.IN-AMT",
+      "expected_raw": "0012345",
+      "actual_raw": "0012346",
+      "expected_value": "123.45",
+      "actual_value": "123.46"
+    }
+  ],
+  "artifacts": {
+    "cobol_output": "/tmp/vericore_sample/cobol/output.dat",
+    "python_output": "/tmp/vericore_sample/python/output.dat",
+    "diff_json": "/home/sharvesh/Documents/VERICORE/docs/sample/diff.json",
+    "diff_csv": "/home/sharvesh/Documents/VERICORE/docs/sample/diff.csv"
+  }
+}
