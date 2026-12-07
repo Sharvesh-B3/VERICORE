@@ -21,6 +21,15 @@ CBL = ROOT / "examples" / "rounding" / "INTEREST.cbl"
 DAT = ROOT / "examples" / "rounding" / "input.dat"
 
 
+def _stable(result: dict) -> dict:
+    """Drop volatile timing fields so committed output is reproducible."""
+    for key in ("reference", "candidate"):
+        node = result.get(key)
+        if isinstance(node, dict):
+            node.pop("duration_ms", None)
+    return result
+
+
 def _print_report(label: str, result: dict) -> None:
     print(label)
     verification = result.get("verification") or {}
@@ -62,7 +71,9 @@ def main() -> int:
     out = ROOT / "docs" / "rounding_demo.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
-        json.dumps({"defective": defective, "fixed": fixed}, indent=2),
+        json.dumps(
+            {"defective": _stable(defective), "fixed": _stable(fixed)}, indent=2
+        ),
         encoding="utf-8",
     )
     print(f"wrote {out}")

@@ -299,7 +299,6 @@
     "stdout": "",
     "stderr": "",
     "output_path": "/tmp/vericore_sample/cobol/output.dat",
-    "duration_ms": 6,
     "workdir": "/tmp/vericore_sample/cobol",
     "error_line": null,
     "cached": false
@@ -312,7 +311,6 @@
     "stdout": "",
     "stderr": "",
     "output_path": "/tmp/vericore_sample/python/output.dat",
-    "duration_ms": 52,
     "workdir": "/tmp/vericore_sample/python",
     "error_line": null,
     "cached": false

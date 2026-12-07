@@ -329,7 +329,6 @@
       "stdout": "",
       "stderr": "",
       "output_path": "/tmp/vericore_rounding-defect/cobol/output.dat",
-      "duration_ms": 15,
       "workdir": "/tmp/vericore_rounding-defect/cobol",
       "error_line": null,
       "cached": false
@@ -342,7 +341,6 @@
       "stdout": "",
       "stderr": "",
       "output_path": "/tmp/vericore_rounding-defect/python/output.dat",
-      "duration_ms": 114,
       "workdir": "/tmp/vericore_rounding-defect/python",
       "error_line": null,
       "cached": false
@@ -661,7 +659,6 @@
       "stdout": "",
       "stderr": "",
       "output_path": "/tmp/vericore_rounding-fixed/cobol/output.dat",
-      "duration_ms": 11,
       "workdir": "/tmp/vericore_rounding-fixed/cobol",
       "error_line": null,
       "cached": false
@@ -674,7 +671,6 @@
       "stdout": "",
       "stderr": "",
       "output_path": "/tmp/vericore_rounding-fixed/python/output.dat",
-      "duration_ms": 116,
       "workdir": "/tmp/vericore_rounding-fixed/python",
       "error_line": null,
       "cached": false

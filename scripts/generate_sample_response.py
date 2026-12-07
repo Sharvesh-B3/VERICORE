@@ -34,6 +34,15 @@ Path("output.dat").write_bytes(b"\\n".join(out) + b"\\n")
 """
 
 
+def _stable(result: dict) -> dict:
+    """Drop volatile timing fields so committed samples are reproducible."""
+    for key in ("reference", "candidate"):
+        node = result.get(key)
+        if isinstance(node, dict):
+            node.pop("duration_ms", None)
+    return result
+
+
 def main() -> None:
     try:
         result = pipeline.verify_job(
@@ -47,7 +56,7 @@ def main() -> None:
         runner.cleanup(JOB_ID)
 
     out = ROOT / "docs" / "sample_response.json"
-    out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    out.write_text(json.dumps(_stable(result), indent=2), encoding="utf-8")
     print(f"wrote {out} (status={result['status']})")
 
 

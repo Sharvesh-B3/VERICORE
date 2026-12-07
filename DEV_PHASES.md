@@ -13,6 +13,12 @@ acceptance criteria that must pass before moving on.
 
 ---
 
+**Progress:** Phases 0–3 ✅ · Phase 4 ◑ (deterministic side done, REST/UI pending) ·
+Phases 5–6 ✅
+**Tests:** 39 passing · **Branch:** `dev_sharvesh` · **Tag:** `v2-demo`
+
+---
+
 ## Phase Overview
 
 | Phase | Name | Target | Depends on | Exit condition |
@@ -231,17 +237,56 @@ his corpus later requires no code change.
 ## Phase 6 — Freeze & Defense Readiness
 
 **Goal:** Nothing changes after this point unless the demo breaks.
+**Status:** ✅ DONE (tagged `v2-demo`). 39 tests + both demos pass twice from a
+clean `/tmp`; generated samples are byte-for-byte reproducible.
 
 ### Tasks
-- [ ] Run full cold-start demo twice on a clean machine state
-- [ ] Tag the branch (`git tag v2-demo`)
-- [ ] Update plan/notes with known limitations (sequential `.dat`, no VSAM/CICS/DB2)
-- [ ] Buffer time for integration surprises
+- [x] Run full cold-start demo twice on a clean machine state
+- [x] Tag the branch (`git tag v2-demo`)
+- [x] Update plan/notes with known limitations (below)
+- [x] Buffer time for integration surprises
 
 ### Acceptance Criteria
-- `git status` clean on `sharvesh`
-- Demo reproducible from `README` steps alone
-- No uncommitted experiments
+- [x] `git status` clean on `dev_sharvesh`
+- [x] Demo reproducible from `scripts/run_rounding_demo.py` alone
+- [x] No uncommitted experiments
+
+---
+
+## Known Limitations (state these honestly at defense)
+
+- **Sequential `.dat` only.** VSAM/KSDS indexed files, CICS and DB2 are out of
+  scope; samples must be ported to `LINE SEQUENTIAL` (Vikas's stubs do this).
+- **Process-level isolation, not a container.** Separate dirs, timeouts and
+  rlimits; no network namespace.
+- **`REDEFINES`** overlays best-effort; overlaying fields share byte ranges and
+  the diff prefers the narrowest / latest leaf.
+- **`OCCURS ... DEPENDING ON`** is sized at the maximum occurrence (warning).
+- **No `COPY` book resolution.** Layouts must be inline in the `.cbl`.
+- **One record per file descriptor.** Programs with multiple `01` records per FD
+  are not modelled.
+- **Numeric decode** covers DISPLAY overpunch and `COMP-3`; exotic usages are
+  flagged `UNSUPPORTED_USAGE` rather than guessed.
+- **Output discovery** expects `output.dat`, or a single other `*.dat` in the
+  working directory.
+- **Backend stack** (Aditya): Python 3.14 FastAPI/Pydantic wheel support still
+  unverified; pin 3.12 if needed.
+
+## Repository map (Person 2)
+
+```
+backend/layout_parser.py   DATA DIVISION -> byte offsets
+backend/runner.py          isolated COBOL + Python execution
+backend/verifier.py        zero-AI byte comparator
+backend/pipeline.py        integration seam (layout -> run -> diff)
+tests/                     39 tests across parser/runner/verifier/pipeline
+examples/rounding/         self-contained rounding-defect demo
+scripts/                   local GnuCOBOL install, demos, sample generator
+CONTRACT.md                frozen JSON contract + failure taxonomy
+INTEGRATION.md             Aditya/Roshni wiring guide
+docs/sample_response.json  real generated sample response
+docs/rounding_demo.json    drift + fix results
+```
 
 ---
 
