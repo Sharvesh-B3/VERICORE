@@ -1,66 +1,202 @@
 import React from 'react';
-import { Pill } from './Header.jsx';
 
-const statusTone = { OK: 'emerald', BYTE_DRIFT: 'amber', LENGTH_SHIFT: 'amber' };
+const STATUS_STYLE = {
+  OK: 'border-ok/40 bg-ok/10 text-ok',
+  BYTE_DRIFT: 'border-warn/50 bg-warn/10 text-warn',
+  LENGTH_SHIFT: 'border-err/50 bg-err/10 text-err',
+};
+
 const pct = (v) => `${Number(v).toFixed(2).replace(/\.?0+$/, '')}%`;
+const pctCls = (v) => (v >= 100 ? 'text-ok' : v >= 95 ? 'text-warn' : 'text-err');
 
-export function ParityStrip({ v, onJump }) {
+function KpiStat({ label, children }) {
+  return (
+    <div className="leading-tight">
+      <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-ink2">{label}</div>
+      <div className="tnum mt-0.5 font-sans text-[16px] font-bold text-ink1">{children}</div>
+    </div>
+  );
+}
+
+export function StatusBar({ result, onJump }) {
+  const v = result.verification;
   if (!v) return null;
   const fd = v.first_divergence;
   const c = v.diff_counts || {};
+
   return (
-    <section className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4" aria-label="Parity summary">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Pill label="Status" value={v.status} t={statusTone[v.status] || 'rose'} />
-        <div><p className="text-xs text-zinc-500">Record parity</p><p className={`font-mono text-xl ${v.record_parity_pct >= 100 ? 'text-emerald-300' : 'text-amber-300'}`}>{pct(v.record_parity_pct)}</p></div>
-        <div><p className="text-xs text-zinc-500">Field parity</p><p className={`font-mono text-xl ${v.field_parity_pct >= 100 ? 'text-emerald-300' : 'text-amber-300'}`}>{pct(v.field_parity_pct)}</p></div>
-        <div><p className="text-xs text-zinc-500">Records expected / actual</p><p className="font-mono text-xl text-zinc-200">{v.records_expected} / {v.records_actual}</p></div>
-        <div className="flex flex-wrap gap-2">
-          {['value_mismatch', 'missing', 'extra', 'length_shift'].map((k) => <Pill key={k} label={k} value={c[k] ?? 0} t={c[k] ? 'rose' : 'zinc'} />)}
-        </div>
-        {fd && (
-          <button onClick={onJump} className="ml-auto rounded border border-rose-500/50 bg-rose-500/10 px-3 py-1.5 text-sm text-rose-200 hover:bg-rose-500/20">
-            Jump to First Divergence <span className="font-mono text-xs">Record #{fd.record_index}, Byte {fd.byte_start} — {fd.field_name}</span>
-          </button>
-        )}
+    <section
+      className="card flex flex-wrap items-center gap-x-6 gap-y-2.5 px-4 py-2.5"
+      aria-label="Execution summary and divergence"
+    >
+      <div className="flex items-center gap-2.5">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold ${
+            STATUS_STYLE[v.status] || 'border-err/50 bg-err/10 text-err'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              v.status === 'OK' ? 'bg-ok' : v.status === 'BYTE_DRIFT' ? 'bg-warn' : 'bg-err'
+            }`}
+          />
+          {v.status}
+        </span>
       </div>
+
+      <div className="h-6 w-px bg-edge hidden sm:block" aria-hidden="true" />
+
+      <KpiStat label="Record Parity">
+        <span className={pctCls(v.record_parity_pct)}>{pct(v.record_parity_pct)}</span>
+      </KpiStat>
+
+      <KpiStat label="Field Parity">
+        <span className={pctCls(v.field_parity_pct)}>{pct(v.field_parity_pct)}</span>
+      </KpiStat>
+
+      <KpiStat label="Records Exp / Act">
+        <span>
+          {v.records_expected} /{' '}
+          <span className={v.records_expected === v.records_actual ? 'text-ink1' : 'text-warn'}>
+            {v.records_actual}
+          </span>
+        </span>
+      </KpiStat>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {['value_mismatch', 'missing', 'extra', 'length_shift'].map((k) => {
+          const count = c[k] ?? 0;
+          return (
+            <span
+              key={k}
+              className={`tnum rounded border px-2 py-0.5 font-mono text-[10px] font-medium ${
+                count > 0
+                  ? 'border-err/40 bg-err/10 text-err'
+                  : 'border-edge bg-surface2 text-ink2'
+              }`}
+            >
+              {k}: {count}
+            </span>
+          );
+        })}
+      </div>
+
+      {fd && (
+        <button
+          type="button"
+          onClick={onJump}
+          className="tx ml-auto inline-flex items-center gap-2 rounded-md border border-err/50 bg-err/10 px-3 py-1.5 text-[12px] font-semibold text-err hover:bg-err/15"
+        >
+          <span>Jump to First Divergence</span>
+          <span className="tnum rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink1">
+            Rec #{fd.record_index} · B{fd.byte_start} · {fd.field_name}
+          </span>
+        </button>
+      )}
     </section>
   );
 }
 
-const KIND = { VALUE_MISMATCH: 'text-rose-300', MISSING_RECORD: 'text-amber-300', EXTRA_RECORD: 'text-amber-300', LENGTH_SHIFT: 'text-amber-300' };
+// Character-level raw comparison inside a dark monospace well pill. side: 'expected' | 'actual'
+function RawBytes({ a = '', b = '', side }) {
+  const s = side === 'expected' ? a : b;
+  const o = side === 'expected' ? b : a;
+  const hi = side === 'expected' ? 'bg-teal/30 text-teal font-semibold rounded-sm' : 'bg-err/30 text-err font-semibold rounded-sm';
+  return (
+    <span className="mt-1 inline-block rounded border border-wellEdge bg-well px-2 py-0.5 font-mono text-[11px]">
+      {[...s].map((ch, i) => (
+        <span key={i} className={ch !== o[i] ? hi : 'text-wellT2'}>
+          {ch}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const KIND_STYLE = {
+  VALUE_MISMATCH: 'border-err/40 bg-err/10 text-err',
+  MISSING_RECORD: 'border-warn/40 bg-warn/10 text-warn',
+  EXTRA_RECORD: 'border-warn/40 bg-warn/10 text-warn',
+  LENGTH_SHIFT: 'border-warn/40 bg-warn/10 text-warn',
+};
 
 export function DiffTable({ v, onSelect, activeKey }) {
   if (!v) return null;
   const total = Object.values(v.diff_counts || {}).reduce((a, b) => a + b, 0);
+
   return (
-    <section aria-label="Byte-offset diffs">
-      <h2 className="mb-2 text-sm font-semibold text-zinc-100">Byte-offset diffs <span className="font-normal text-zinc-500">deterministic, no AI</span></h2>
+    <section className="card overflow-hidden" aria-label="Byte-offset diffs">
+      <div className="flex items-center gap-3 border-b border-edge bg-surface2/70 px-4 py-2">
+        <h2 className="text-[12px] font-semibold text-ink1">Field-Level Byte Diff Inspector</h2>
+        <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-medium text-ink2 ring-1 ring-edge">
+          Deterministic · Zero AI
+        </span>
+        <span className="tnum ml-auto font-mono text-[11px] text-ink2">{v.diffs.length} rows</span>
+      </div>
+
       {v.truncated && (
-        <div role="status" className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-          Showing first {v.diffs.length.toLocaleString()} diffs of total mismatches ({total.toLocaleString()})
+        <div role="status" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-[12px] text-ink1">
+          Showing first {v.diffs.length.toLocaleString()} diffs of total mismatches ({total.toLocaleString()}).
         </div>
       )}
+
       {v.diffs.length === 0 ? (
-        <p className="rounded border border-emerald-500/30 bg-emerald-500/5 px-3 py-6 text-center text-sm text-emerald-300">No diffs. COBOL and Python outputs match byte for byte.</p>
+        <div className="flex items-center justify-center gap-2 px-4 py-6 text-[12px] font-medium text-ok">
+          <span className="h-2 w-2 rounded-full bg-ok" />
+          <span>No diffs. COBOL and Python outputs match byte for byte.</span>
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded border border-zinc-800">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-zinc-900 text-zinc-500">
-              <tr>{['Record #', 'Kind', 'Bytes', 'Field', 'COBOL Expected', 'Python Actual'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+        <div className="max-h-[280px] overflow-auto">
+          <table className="w-full text-left text-[12px]">
+            <thead className="sticky top-0 z-10 border-b border-edge bg-surface2 text-[11px] text-ink2">
+              <tr>
+                {['Record #', 'Kind', 'Bytes', 'Field Path', 'COBOL Expected', 'Python Actual'].map((h) => (
+                  <th key={h} className="px-4 py-2 font-semibold">
+                    {h}
+                  </th>
+                ))}
+              </tr>
             </thead>
-            <tbody className="font-mono">
+            <tbody>
               {v.diffs.map((d, i) => {
                 const key = `${d.record_index}:${d.field_path}`;
+                const active = activeKey === key;
                 return (
-                  <tr key={i} tabIndex={0} onClick={() => onSelect(d)} onKeyDown={(e) => e.key === 'Enter' && onSelect(d)}
-                    className={`cursor-pointer border-t border-zinc-800 hover:bg-zinc-800/60 ${activeKey === key ? 'bg-rose-500/10' : ''}`}>
-                    <td className="px-3 py-2 text-zinc-200">#{d.record_index}</td>
-                    <td className={`px-3 py-2 ${KIND[d.kind] || 'text-rose-300'}`}>{d.kind}</td>
-                    <td className="px-3 py-2 text-emerald-300">{d.byte_start}–{d.byte_end}</td>
-                    <td className="px-3 py-2 text-zinc-300">{d.field_path}</td>
-                    <td className="px-3 py-2"><span className="text-emerald-300">{d.expected_value}</span><br /><span className="text-zinc-500">{d.expected_raw}</span></td>
-                    <td className="px-3 py-2"><span className="text-rose-300">{d.actual_value}</span><br /><span className="text-zinc-500">{d.actual_raw}</span></td>
+                  <tr
+                    key={i}
+                    tabIndex={0}
+                    onClick={() => onSelect(d)}
+                    onKeyDown={(e) => e.key === 'Enter' && onSelect(d)}
+                    className={`tx cursor-pointer border-t border-edge hover:bg-surface2/60 ${
+                      active ? 'bg-err/5 shadow-[inset_3px_0_0_#D65B61]' : ''
+                    }`}
+                  >
+                    <td className="tnum px-4 py-2.5 align-top font-mono text-[12px] font-semibold text-ink1">
+                      #{d.record_index}
+                    </td>
+                    <td className="px-4 py-2.5 align-top">
+                      <span
+                        className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                          KIND_STYLE[d.kind] || 'border-err/40 bg-err/10 text-err'
+                        }`}
+                      >
+                        {d.kind}
+                      </span>
+                    </td>
+                    <td className="tnum px-4 py-2.5 align-top font-mono text-[11px] font-medium text-signal">
+                      {d.byte_start}–{d.byte_end}
+                    </td>
+                    <td className="px-4 py-2.5 align-top font-mono text-[11px] font-medium text-ink1">
+                      {d.field_path}
+                    </td>
+                    <td className="px-4 py-2.5 align-top">
+                      <div className="tnum font-mono text-[12px] font-semibold text-ok">{d.expected_value}</div>
+                      <RawBytes a={d.expected_raw} b={d.actual_raw} side="expected" />
+                    </td>
+                    <td className="px-4 py-2.5 align-top">
+                      <div className="tnum font-mono text-[12px] font-semibold text-err">{d.actual_value}</div>
+                      <RawBytes a={d.expected_raw} b={d.actual_raw} side="actual" />
+                    </td>
                   </tr>
                 );
               })}

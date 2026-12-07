@@ -3,7 +3,17 @@ import local from './sample_response.json';
 // Prefer the real contract sample at ../docs/sample_response.json; fall back to the bundled copy.
 const globbed = import.meta.glob('../../docs/sample_response.json', { eager: true });
 const external = Object.values(globbed)[0];
-export const BASE = (external && (external.default ?? external)) || local;
+const rawExternal = external && (external.default ?? external);
+export const BASE = rawExternal
+  ? {
+      ...rawExternal,
+      cobol_source: rawExternal.cobol_source ?? local.cobol_source,
+      python_code: rawExternal.python_code ?? local.python_code,
+      traceability_map: rawExternal.traceability_map ?? local.traceability_map,
+      untested_branches: rawExternal.untested_branches ?? local.untested_branches,
+      telemetry: rawExternal.telemetry ?? local.telemetry,
+    }
+  : local;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const ZERO = { value_mismatch: 0, missing: 0, extra: 0, length_shift: 0 };

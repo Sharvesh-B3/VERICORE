@@ -1,54 +1,166 @@
 import React from 'react';
 
 const rng = (r) => (r ? `${r[0]}–${r[1]}` : '—');
-const riskTone = (r) => (!r || r === 'NONE' ? 'text-zinc-400 border-zinc-700' : 'text-amber-300 border-amber-500/40 bg-amber-500/10');
-const stTone = { APPROVED: 'text-emerald-300', REJECTED: 'text-rose-300', PENDING: 'text-zinc-400' };
-
 export const isFlagged = (b) => !!b.risk_flag && b.risk_flag !== 'NONE';
 
-export function UntestedBranches({ items }) {
-  if (!items?.length) return null;
+const STATUS_BADGE = {
+  APPROVED: 'border-ok/40 bg-ok/10 text-ok',
+  REJECTED: 'border-err/40 bg-err/10 text-err',
+  PENDING: 'border-edge bg-surface2 text-ink2',
+};
+
+export function TraceDrawer({ blocks, reviews, activeId, onSelect, onReview }) {
+  const flagged = blocks.filter(isFlagged);
+  const done = flagged.filter((b) => (reviews[b.block_id] || b.review_status) === 'APPROVED').length;
+
   return (
-    <section className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4" role="alert" aria-label="Untested branches">
-      <h2 className="text-sm font-semibold text-amber-300">{items.length} untested COBOL {items.length === 1 ? 'branch' : 'branches'}</h2>
-      <ul className="mt-2 space-y-1 text-sm text-amber-100">
-        {items.map((u, i) => (
-          <li key={i}><span className="font-mono">{u.cobol_paragraph}</span>
-            {u.cobol_lines && <span className="font-mono text-amber-300/70"> (lines {rng(u.cobol_lines)})</span>}
-            {u.reason && <span className="text-amber-200/80">: {u.reason}</span>}</li>
-        ))}
-      </ul>
-    </section>
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div className="flex items-center justify-between border-b border-edge bg-surface2/70 px-3 py-2">
+        <div>
+          <h2 className="text-[12px] font-semibold text-ink1">Traceability & Human Review</h2>
+        </div>
+        <span
+          className={`tnum rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+            flagged.length > 0 && done === flagged.length
+              ? 'border-ok/40 bg-ok/10 text-ok'
+              : flagged.length > 0
+                ? 'border-warn/40 bg-warn/10 text-warn'
+                : 'border-edge bg-surface text-ink2'
+          }`}
+        >
+          {done}/{flagged.length} flagged approved
+        </span>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-auto bg-canvas/50 p-2.5">
+        {blocks.length === 0 && (
+          <div className="rounded-md border border-edge bg-surface p-3 text-[12px] text-ink2">
+            No traceability blocks returned for this run.
+          </div>
+        )}
+
+        {blocks.map((b) => {
+          const st = reviews[b.block_id] || b.review_status || 'PENDING';
+          const on = activeId === b.block_id;
+          const flaggedBlock = isFlagged(b);
+
+          return (
+            <div
+              key={b.block_id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelect(b)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(b)}
+              className={`tx cursor-pointer rounded-md border p-3 ${
+                on
+                  ? 'border-signal bg-surface shadow-[inset_3px_0_0_#4285D4,0_1px_3px_rgba(24,37,45,0.08)]'
+                  : 'border-edge bg-surface hover:border-signal/50 hover:bg-surface2/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono text-[12px] font-semibold text-ink1">{b.cobol_paragraph}</span>
+                <span className="rounded bg-surface2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink2">
+                  {b.block_id}
+                </span>
+              </div>
+
+              <p className="tnum mt-1 inline-flex items-center rounded bg-signal/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-signal">
+                COBOL L{rng(b.cobol_lines)} → Python L{rng(b.python_lines)}
+              </p>
+
+              <p className="mt-1.5 text-[11px] leading-relaxed text-ink2">{b.business_rule}</p>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-edge/70 pt-2">
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                    flaggedBlock
+                      ? 'border-warn/50 bg-warn/10 text-warn'
+                      : 'border-edge bg-surface2 text-ink2'
+                  }`}
+                >
+                  {b.risk_flag || 'NONE'}
+                </span>
+                <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${STATUS_BADGE[st]}`}>
+                  {st}
+                </span>
+
+                <span className="ml-auto flex gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReview(b.block_id, 'APPROVED');
+                    }}
+                    aria-pressed={st === 'APPROVED'}
+                    className={`tx rounded border px-2 py-0.5 text-[11px] font-medium ${
+                      st === 'APPROVED'
+                        ? 'border-ok bg-ok text-white'
+                        : 'border-edge bg-surface text-ink2 hover:border-ok/60 hover:text-ok'
+                    }`}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReview(b.block_id, 'REJECTED');
+                    }}
+                    aria-pressed={st === 'REJECTED'}
+                    className={`tx rounded border px-2 py-0.5 text-[11px] font-medium ${
+                      st === 'REJECTED'
+                        ? 'border-err bg-err text-white'
+                        : 'border-edge bg-surface text-ink2 hover:border-err/60 hover:text-err'
+                    }`}
+                  >
+                    Reject
+                  </button>
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
-export default function Traceability({ blocks, reviews, activeId, onSelect, onReview }) {
-  if (!blocks?.length) return null;
+// Dark terminal-style log strip for untested_branches, layout.warnings, and errors[]
+export function WarningsStrip({ untested, warnings, errors }) {
+  const rows = [
+    ...(untested || []).map((u) => [
+      'UNTESTED',
+      'BR',
+      `${u.cobol_paragraph}${u.cobol_lines ? ` (L${rng(u.cobol_lines)})` : ''}${u.reason ? `: ${u.reason}` : ''}`,
+    ]),
+    ...(warnings || []).map((w) => ['LAYOUT', 'LY', w]),
+    ...(errors || []).map((e) => ['ERROR', 'ER', `${e.kind}: ${e.message}`]),
+  ];
+
+  if (!rows.length) return null;
+
   return (
-    <section aria-label="Traceability map">
-      <h2 className="mb-2 text-sm font-semibold text-zinc-100">Traceability</h2>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {blocks.map((b) => {
-          const st = reviews[b.block_id] || b.review_status || 'PENDING';
+    <section
+      className="overflow-hidden rounded-lg border border-wellEdge bg-wellHead font-mono text-[11px] shadow-card"
+      role="alert"
+      aria-label="Execution and branch logs"
+    >
+      <div className="flex items-center justify-between border-b border-wellEdge bg-wellHead px-3 py-1.5">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-wellT2">
+          Execution &amp; Branch Warnings Log
+        </span>
+        <span className="tnum text-[10px] text-warn">{rows.length} entries</span>
+      </div>
+      <div className="space-y-1 bg-well px-3 py-2">
+        {rows.map(([kind, code, msg], i) => {
+          const isErr = kind === 'ERROR';
           return (
-            <div key={b.block_id} role="button" tabIndex={0} onClick={() => onSelect(b)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(b)}
-              className={`cursor-pointer rounded-lg border bg-zinc-900/60 p-3 text-left hover:border-zinc-600 ${activeId === b.block_id ? 'border-amber-400/70' : 'border-zinc-800'}`}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-sm text-zinc-100">{b.cobol_paragraph}</span>
-                <span className="font-mono text-[11px] text-zinc-500">{b.block_id}</span>
-              </div>
-              <p className="mt-1 font-mono text-[11px] text-zinc-500">COBOL {rng(b.cobol_lines)} → Python {rng(b.python_lines)}</p>
-              <p className="mt-2 text-xs text-zinc-300">{b.business_rule}</p>
-              <div className="mt-2 flex items-center gap-2">
-                <span className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${riskTone(b.risk_flag)}`}>{b.risk_flag || 'NONE'}</span>
-                <span className={`text-xs ${stTone[st]}`}>{st}</span>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <button onClick={(e) => { e.stopPropagation(); onReview(b.block_id, 'APPROVED'); }} aria-pressed={st === 'APPROVED'}
-                  className={`flex-1 rounded border px-2 py-1 text-xs ${st === 'APPROVED' ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200' : 'border-zinc-700 text-zinc-300 hover:border-emerald-500/60'}`}>Approve</button>
-                <button onClick={(e) => { e.stopPropagation(); onReview(b.block_id, 'REJECTED'); }} aria-pressed={st === 'REJECTED'}
-                  className={`flex-1 rounded border px-2 py-1 text-xs ${st === 'REJECTED' ? 'border-rose-500 bg-rose-500/20 text-rose-200' : 'border-zinc-700 text-zinc-300 hover:border-rose-500/60'}`}>Reject</button>
-              </div>
+            <div key={i} className="flex items-baseline gap-3 leading-relaxed">
+              <span className={`w-16 shrink-0 font-semibold ${isErr ? 'text-err' : 'text-warn'}`}>
+                {isErr ? 'ERR' : `WARN ${code}`}
+              </span>
+              <span className="w-20 shrink-0 text-wellT2">{kind}</span>
+              <span className="text-wellT1">{msg}</span>
             </div>
           );
         })}
