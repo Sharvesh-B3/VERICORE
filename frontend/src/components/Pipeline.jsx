@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 const STAGES = [
-  ['01', 'PARSE DATA DIVISION', 'Maps 01 record PIC clauses to 1-based byte spans. Rejects mismatched .dat widths.', 'input'],
-  ['02', 'GEMINI SYNTHESIS', 'Translates paragraphs to Python decimal.Decimal with ROUND_HALF_UP.', 'gemini'],
-  ['03', 'DUAL EXECUTION', 'Runs GnuCOBOL and Python against identical input.dat records.', 'python'],
-  ['04', 'ZERO-AI BYTE COMPARATOR', 'Compares output.dat byte for byte with deterministic field attribution.', 'verify'],
+  ['01', 'PARSE', 'Maps 01 record PIC clauses to 1-based byte spans. Rejects mismatched .dat widths.', 'input'],
+  ['02', 'SYNTHESIS', 'Translates paragraphs to Python decimal.Decimal with ROUND_HALF_UP.', 'gemini'],
+  ['03', 'DUAL EXEC', 'Runs GnuCOBOL and Python against identical input.dat records.', 'python'],
+  ['04', 'BYTE COMPARE', 'Compares output.dat byte for byte with deterministic field attribution.', 'verify'],
 ];
 
 const GUARANTEES = [
@@ -30,22 +30,20 @@ const LABEL_CLS = {
   failed: 'text-err',
 };
 
-export default function Pipeline({ running, failed, errors, result }) {
-  const [active, setActive] = useState(-1);
+// Stage that an error belongs to (0-based); used for the failure marker and the run animation.
+export function failStageIndex(errors) {
+  const st = errors?.[0]?.stage;
+  if (st === 'input' || st === 'network') return 0;
+  if (st === 'gemini') return 1;
+  if (st === 'compile' || st === 'python' || st === 'reference') return 2;
+  return 3;
+}
+
+// `activeStage` (0-3) is driven by App while a run is in flight.
+export default function Pipeline({ running, activeStage = -1, failed, errors, result }) {
   const [showGuarantees, setShowGuarantees] = useState(false);
-
-  useEffect(() => {
-    if (!running) {
-      setActive(-1);
-      return;
-    }
-    setActive(0);
-    const id = setInterval(() => setActive((a) => Math.min(a + 1, 3)), 650);
-    return () => clearInterval(id);
-  }, [running]);
-
-  const errStage = errors?.[0]?.stage;
-  const failIndex = errStage === 'input' ? 0 : errStage === 'gemini' ? 1 : errStage === 'compile' || errStage === 'python' || errStage === 'reference' ? 2 : failed ? 3 : -1;
+  const active = activeStage;
+  const failIndex = failed ? failStageIndex(errors) : -1;
   const vStatus = result?.verification?.status;
 
   const getStageState = (i) => {
@@ -69,7 +67,7 @@ export default function Pipeline({ running, failed, errors, result }) {
               : st === 'completed' ? 'Passed'
               : st === 'warning' ? vStatus || 'Drift'
               : st === 'failed' ? 'Failed'
-              : 'Ready';
+              : 'Pending';
 
             return (
               <div key={num} className="relative flex items-center" title={desc}>
@@ -109,6 +107,13 @@ export default function Pipeline({ running, failed, errors, result }) {
           <span>Technical Guarantees</span>
           <span className="font-mono text-[10px]">{showGuarantees ? '▴' : '▾'}</span>
         </button>
+      </div>
+
+      <div className="h-0.5 bg-edge/60" aria-hidden="true">
+        <div
+          className="h-full bg-teal transition-[width] duration-500 ease-out"
+          style={{ width: running ? `${(Math.max(active, 0) + 1) * 25}%` : result && !failed ? '100%' : '0%' }}
+        />
       </div>
 
       {showGuarantees && (

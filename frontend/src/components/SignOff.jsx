@@ -10,27 +10,32 @@ function download(name, text, type) {
 
 const csvCell = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
 
-export default function SignOff({ result, code, reviews, ack, setAck }) {
-  const v = result.verification;
-  if (!v) return null;
+export default function SignOff({ result, code, reviews = {} }) {
+  const v = result?.verification || null;
 
-  const flagged = (result.traceability_map || []).filter(isFlagged);
+  const flagged = (result?.traceability_map || []).filter(isFlagged);
   const pending = flagged.filter((b) => (reviews[b.block_id] || b.review_status) !== 'APPROVED');
-  const mismatches = Object.values(v.diff_counts || {}).reduce((a, b) => a + b, 0);
-  const parityOk = v.status === 'OK' || ack;
+  const diffs = v?.diffs || [];
+  const mismatches = Object.values(v?.diff_counts || {}).reduce((a, b) => a + b, 0);
+  // Strict gate: 100% parity (status OK, zero diffs) AND every flagged block approved. No bypass.
+  const parityOk = !!v && v.status === 'OK' && mismatches === 0 && diffs.length === 0;
   const unlocked = parityOk && pending.length === 0;
 
-  const reasons = [];
-  if (!parityOk) reasons.push(`Status is ${v.status}: fix Python or acknowledge remaining mismatches`);
-  if (pending.length) {
-    reasons.push(
-      `${pending.length} flagged ${pending.length === 1 ? 'block needs' : 'blocks need'} approval (${pending
-        .map((b) => b.cobol_paragraph)
-        .join(', ')})`
+  const parts = [];
+  if (!v) parts.push('run the parity check');
+  else if (!parityOk) {
+    parts.push(
+      mismatches > 0
+        ? `resolve ${mismatches} byte ${mismatches === 1 ? 'mismatch' : 'mismatches'}`
+        : `reach 100% parity (status ${v.status})`
     );
   }
+  if (pending.length) parts.push(`approve ${pending.length} flagged ${pending.length === 1 ? 'block' : 'blocks'}`);
+  const label = parts.length ? `Blocked: ${parts.join(' & ').replace(/^./, (c) => c.toUpperCase())}` : '';
+  const detail = pending.length ? `${label}. Pending: ${pending.map((b) => b.cobol_paragraph).join(', ')}` : label;
 
   const exportAll = () => {
+    if (!unlocked || !v) return;
     const base = result.job_id || 'vericore';
     download(`${base}_verified.py`, code, 'text/x-python');
     download(
@@ -42,9 +47,8 @@ export default function SignOff({ result, code, reviews, ack, setAck }) {
           record_parity_pct: v.record_parity_pct,
           field_parity_pct: v.field_parity_pct,
           diff_counts: v.diff_counts,
-          diffs: v.diffs,
+          diffs,
           reviews,
-          acknowledged_mismatches: !!ack && v.status !== 'OK',
         },
         null,
         2
@@ -64,7 +68,7 @@ export default function SignOff({ result, code, reviews, ack, setAck }) {
     ];
     download(
       `${base}_diff.csv`,
-      [cols.join(','), ...v.diffs.map((d) => cols.map((c) => csvCell(d[c])).join(','))].join('\n'),
+      [cols.join(','), ...diffs.map((d) => cols.map((c) => csvCell(d[c])).join(','))].join('\n'),
       'text/csv'
     );
   };
@@ -86,29 +90,20 @@ export default function SignOff({ result, code, reviews, ack, setAck }) {
           </span>
         </div>
 
-        {v.status !== 'OK' && (
-          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-edge bg-surface2/70 px-2.5 py-1 text-[12px] text-ink1">
-            <input
-              type="checkbox"
-              checked={!!ack}
-              onChange={(e) => setAck(e.target.checked)}
-              className="accent-[#D99B35]"
-            />
-            <span>
-              Acknowledge {mismatches} remaining {mismatches === 1 ? 'mismatch' : 'mismatches'}
-            </span>
-          </label>
-        )}
-
         {!unlocked && (
-          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-warn" title={reasons.join('. ')}>
-            {reasons.join(' · ')}
+          <span
+            className="inline-flex min-w-0 max-w-full basis-[260px] flex-wrap items-center gap-1.5 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1 text-[11px] font-medium leading-snug text-warn"
+            title={detail}
+            role="status"
+          >
+            <span aria-hidden="true">🔒</span>
+            <span className="min-w-0 break-words">{label}</span>
           </span>
         )}
 
         <span
-          className="ml-auto"
-          title={unlocked ? 'Download verified Python and parity receipts' : `Locked. ${reasons.join('. ')}`}
+          className="ml-auto shrink-0"
+          title={unlocked ? 'Download verified Python and parity receipts' : `Locked. ${detail}`}
         >
           <button
             type="button"

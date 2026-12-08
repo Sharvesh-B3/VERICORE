@@ -1,25 +1,23 @@
 {
-  "job_id": "job_demo_0001",
-  "status": "BYTE_DRIFT",
-  "cobol_source": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CBACT04C.\n       ENVIRONMENT DIVISION.\n       INPUT-OUTPUT SECTION.\n       FILE-CONTROL.\n           SELECT IN-FILE ASSIGN TO \"input.dat\" ORGANIZATION IS LINE SEQUENTIAL.\n           SELECT OUT-FILE ASSIGN TO \"output.dat\" ORGANIZATION IS LINE SEQUENTIAL.\n       DATA DIVISION.\n       FILE SECTION.\n       FD IN-FILE.\n       01 IN-RECORD PIC X(100).\n       FD OUT-FILE.\n       01 ACCT-RECORD.\n          05 ACCT-ID   PIC 9(11).\n          05 ACCT-BAL  PIC S9(09)V99 COMP-3.\n          05 INT-RATE  PIC 9(02)V99.\n          05 INT-AMT   PIC S9(09)V99 COMP-3.\n          05 FILLER    PIC X(73).\n       PROCEDURE DIVISION.\n       MAIN-PARA.\n           OPEN INPUT IN-FILE OUTPUT OUT-FILE.\n           PERFORM READ-PARA UNTIL WS-EOF = 'Y'.\n       READ-PARA.\n           READ IN-FILE AT END MOVE 'Y' TO WS-EOF.\n       INTEREST-PARA.\n           COMPUTE INT-AMT ROUNDED = ACCT-BAL * INT-RATE / 1200.\n       WRITE-PARA.\n           WRITE ACCT-RECORD.\n       NEG-BAL-PARA.\n           IF ACCT-BAL < 0 MOVE ZERO TO INT-AMT.\n       EXIT-PARA.\n           CLOSE IN-FILE OUT-FILE. STOP RUN.",
-  "python_code": "import sys\nfrom decimal import Decimal, ROUND_DOWN\nfrom layout_io import parse_record, format_record  # fixed-width COMP-3 helpers\n\nRATE_DIV = Decimal(\"1200\")\nCENT = Decimal(\"0.01\")\n\ndef interest(balance, rate):\n    raw = balance * rate / RATE_DIV\n    return raw.quantize(CENT, rounding=ROUND_DOWN)\n\ndef main():\n    with open(\"input.dat\") as src, open(\"output.dat\", \"w\") as dst:\n        for line in src:\n            rec = parse_record(line)\n            rec[\"int_amt\"] = interest(rec[\"bal\"], rec[\"rate\"])\n            dst.write(format_record(rec) + \"\\n\")\n\nif __name__ == \"__main__\":\n    main()",
+  "job_id": "job_cbact04c",
+  "status": "OK",
+  "cobol_source": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CBACT04C.\n       ENVIRONMENT DIVISION.\n       INPUT-OUTPUT SECTION.\n       FILE-CONTROL.\n           SELECT ACCT-IN-FILE ASSIGN TO \"input.dat\"\n               ORGANIZATION IS LINE SEQUENTIAL\n               FILE STATUS IS WS-IN-STATUS.\n           SELECT ACCT-OUT-FILE ASSIGN TO \"output.dat\"\n               ORGANIZATION IS LINE SEQUENTIAL\n               FILE STATUS IS WS-OUT-STATUS.\n\n       DATA DIVISION.\n       FILE SECTION.\n       FD  ACCT-IN-FILE.\n       01  ACCT-IN-RECORD.\n           05  ACCT-ID                   PIC 9(11).\n           05  ACCT-CURR-BAL             PIC 9(09)V99.\n           05  ACCT-INT-RATE             PIC 9(02)V9(04).\n           05  ACCT-CYCLE-DAYS           PIC 9(03).\n           05  ACCT-CALC-INT             PIC 9(07)V99.\n           05  ACCT-NEW-BAL              PIC 9(09)V99.\n           05  ACCT-STATUS               PIC X(04).\n           05  ACCT-FILLER               PIC X(25).\n\n       FD  ACCT-OUT-FILE.\n       01  ACCT-OUT-RECORD               PIC X(80).\n\n       WORKING-STORAGE SECTION.\n       01  WS-IN-STATUS                  PIC X(02) VALUE SPACES.\n       01  WS-OUT-STATUS                 PIC X(02) VALUE SPACES.\n       01  WS-EOF-FLAG                   PIC X(01) VALUE \"N\".\n           88  END-OF-FILE               VALUE \"Y\".\n       01  WS-WORK-FIELDS.\n           05  WS-COMPUTED-INT           PIC 9(07)V99 VALUE ZERO.\n           05  WS-UPDATED-BAL            PIC 9(09)V99 VALUE ZERO.\n\n       PROCEDURE DIVISION.\n       0000-MAIN-PARA.\n           OPEN INPUT ACCT-IN-FILE\n           OPEN OUTPUT ACCT-OUT-FILE\n           PERFORM 1000-READ-ACCT\n           PERFORM UNTIL END-OF-FILE\n               PERFORM 2000-COMPUTE-INTEREST\n               PERFORM 1000-READ-ACCT\n           END-PERFORM\n           CLOSE ACCT-IN-FILE\n           CLOSE ACCT-OUT-FILE\n           STOP RUN.\n\n       1000-READ-ACCT.\n           READ ACCT-IN-FILE\n               AT END SET END-OF-FILE TO TRUE\n           END-READ.\n\n       2000-COMPUTE-INTEREST.\n           IF ACCT-CURR-BAL = 0 OR ACCT-INT-RATE = 0\n               MOVE ZERO          TO WS-COMPUTED-INT\n               MOVE ACCT-CURR-BAL TO WS-UPDATED-BAL\n               MOVE \"ZERO\"        TO ACCT-STATUS\n           ELSE\n               COMPUTE WS-COMPUTED-INT ROUNDED =\n                   (ACCT-CURR-BAL * ACCT-INT-RATE * ACCT-CYCLE-DAYS)\n                   / 36000\n               COMPUTE WS-UPDATED-BAL ROUNDED =\n                   ACCT-CURR-BAL + WS-COMPUTED-INT\n               MOVE \"INTP\"        TO ACCT-STATUS\n           END-IF\n           MOVE WS-COMPUTED-INT TO ACCT-CALC-INT\n           MOVE WS-UPDATED-BAL  TO ACCT-NEW-BAL\n           MOVE ACCT-IN-RECORD  TO ACCT-OUT-RECORD\n           WRITE ACCT-OUT-RECORD.\n",
+  "python_code": "from decimal import Decimal, ROUND_HALF_UP\n\nCENT = Decimal(\"0.01\")\n\n\ndef money(value):\n    return value.quantize(CENT, rounding=ROUND_HALF_UP)\n\n\ndef compute_interest(input_path=\"input.dat\", output_path=\"output.dat\"):\n    with open(input_path, \"r\", encoding=\"utf-8\") as fin, \\\n         open(output_path, \"w\", encoding=\"utf-8\", newline=\"\\n\") as fout:\n        for line in fin:\n            line = line.rstrip(\"\\r\\n\")\n            if not line:\n                continue\n            acct_id = line[0:11]\n            curr_bal = Decimal(line[11:22]) / Decimal(\"100\")\n            int_rate = Decimal(line[22:28]) / Decimal(\"10000\")\n            cycle_days = Decimal(line[28:31])\n            filler = line[55:80]\n\n            if curr_bal == 0 or int_rate == 0:\n                calc_int = Decimal(\"0.00\")\n                new_bal = curr_bal\n                status = \"ZERO\"\n            else:\n                raw_int = curr_bal * int_rate * cycle_days / Decimal(\"36000\")\n                calc_int = money(raw_int)\n                new_bal = money(curr_bal + calc_int)\n                status = \"INTP\"\n\n            int_str = f\"{int(calc_int * 100):09d}\"\n            bal_str = f\"{int(new_bal * 100):011d}\"\n            fout.write(\n                f\"{acct_id}{line[11:22]}{line[22:28]}{line[28:31]}\"\n                f\"{int_str}{bal_str}{status}{filler}\\n\"\n            )\n\n\nif __name__ == \"__main__\":\n    compute_interest()\n",
   "layout": {
-    "record_name": "ACCT-RECORD",
-    "record_width": 100,
+    "record_name": "ACCT-IN-RECORD",
+    "record_width": 80,
     "source_file": "CBACT04C.cbl",
-    "warnings": [
-      "FILLER at level 5 is not mapped to a Python field"
-    ],
+    "warnings": [],
     "fields": [
       {
         "level": 1,
-        "name": "ACCT-RECORD",
-        "path": "ACCT-RECORD",
+        "name": "ACCT-IN-RECORD",
+        "path": "ACCT-IN-RECORD",
         "pic": null,
-        "usage": null,
+        "usage": "DISPLAY",
         "start_byte": 1,
-        "byte_length": 100,
-        "end_byte": 100,
+        "byte_length": 80,
+        "end_byte": 80,
         "decimal_places": 0,
         "sign": false,
         "is_group": true,
@@ -28,7 +26,7 @@
       {
         "level": 5,
         "name": "ACCT-ID",
-        "path": "ACCT-RECORD.ACCT-ID",
+        "path": "ACCT-IN-RECORD.ACCT-ID",
         "pic": "9(11)",
         "usage": "DISPLAY",
         "start_byte": 1,
@@ -41,27 +39,13 @@
       },
       {
         "level": 5,
-        "name": "ACCT-BAL",
-        "path": "ACCT-RECORD.ACCT-BAL",
-        "pic": "S9(09)V99",
-        "usage": "COMP-3",
-        "start_byte": 12,
-        "byte_length": 6,
-        "end_byte": 17,
-        "decimal_places": 2,
-        "sign": true,
-        "is_group": false,
-        "flags": []
-      },
-      {
-        "level": 5,
-        "name": "INT-RATE",
-        "path": "ACCT-RECORD.INT-RATE",
-        "pic": "9(02)V99",
+        "name": "ACCT-CURR-BAL",
+        "path": "ACCT-IN-RECORD.ACCT-CURR-BAL",
+        "pic": "9(09)V99",
         "usage": "DISPLAY",
-        "start_byte": 18,
-        "byte_length": 4,
-        "end_byte": 21,
+        "start_byte": 12,
+        "byte_length": 11,
+        "end_byte": 22,
         "decimal_places": 2,
         "sign": false,
         "is_group": false,
@@ -69,27 +53,83 @@
       },
       {
         "level": 5,
-        "name": "INT-AMT",
-        "path": "ACCT-RECORD.INT-AMT",
-        "pic": "S9(09)V99",
-        "usage": "COMP-3",
-        "start_byte": 22,
+        "name": "ACCT-INT-RATE",
+        "path": "ACCT-IN-RECORD.ACCT-INT-RATE",
+        "pic": "9(02)V9(04)",
+        "usage": "DISPLAY",
+        "start_byte": 23,
         "byte_length": 6,
-        "end_byte": 27,
-        "decimal_places": 2,
-        "sign": true,
+        "end_byte": 28,
+        "decimal_places": 4,
+        "sign": false,
         "is_group": false,
         "flags": []
       },
       {
         "level": 5,
-        "name": "FILLER",
-        "path": "ACCT-RECORD.FILLER",
-        "pic": "X(73)",
+        "name": "ACCT-CYCLE-DAYS",
+        "path": "ACCT-IN-RECORD.ACCT-CYCLE-DAYS",
+        "pic": "9(03)",
         "usage": "DISPLAY",
-        "start_byte": 28,
-        "byte_length": 73,
-        "end_byte": 100,
+        "start_byte": 29,
+        "byte_length": 3,
+        "end_byte": 31,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-CALC-INT",
+        "path": "ACCT-IN-RECORD.ACCT-CALC-INT",
+        "pic": "9(07)V99",
+        "usage": "DISPLAY",
+        "start_byte": 32,
+        "byte_length": 9,
+        "end_byte": 40,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-NEW-BAL",
+        "path": "ACCT-IN-RECORD.ACCT-NEW-BAL",
+        "pic": "9(09)V99",
+        "usage": "DISPLAY",
+        "start_byte": 41,
+        "byte_length": 11,
+        "end_byte": 51,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-STATUS",
+        "path": "ACCT-IN-RECORD.ACCT-STATUS",
+        "pic": "X(04)",
+        "usage": "DISPLAY",
+        "start_byte": 52,
+        "byte_length": 4,
+        "end_byte": 55,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-FILLER",
+        "path": "ACCT-IN-RECORD.ACCT-FILLER",
+        "pic": "X(25)",
+        "usage": "DISPLAY",
+        "start_byte": 56,
+        "byte_length": 25,
+        "end_byte": 80,
         "decimal_places": 0,
         "sign": false,
         "is_group": false,
@@ -98,188 +138,532 @@
     ],
     "tree": {
       "level": 1,
-      "name": "ACCT-RECORD",
+      "name": "ACCT-IN-RECORD",
+      "path": "ACCT-IN-RECORD",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 80,
+      "end_byte": 80,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
       "children": [
         {
           "level": 5,
           "name": "ACCT-ID",
+          "path": "ACCT-IN-RECORD.ACCT-ID",
+          "pic": "9(11)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 11,
+          "end_byte": 11,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
           "children": []
         },
         {
           "level": 5,
-          "name": "ACCT-BAL",
+          "name": "ACCT-CURR-BAL",
+          "path": "ACCT-IN-RECORD.ACCT-CURR-BAL",
+          "pic": "9(09)V99",
+          "usage": "DISPLAY",
+          "start_byte": 12,
+          "byte_length": 11,
+          "end_byte": 22,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
           "children": []
         },
         {
           "level": 5,
-          "name": "INT-RATE",
+          "name": "ACCT-INT-RATE",
+          "path": "ACCT-IN-RECORD.ACCT-INT-RATE",
+          "pic": "9(02)V9(04)",
+          "usage": "DISPLAY",
+          "start_byte": 23,
+          "byte_length": 6,
+          "end_byte": 28,
+          "decimal_places": 4,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
           "children": []
         },
         {
           "level": 5,
-          "name": "INT-AMT",
+          "name": "ACCT-CYCLE-DAYS",
+          "path": "ACCT-IN-RECORD.ACCT-CYCLE-DAYS",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 29,
+          "byte_length": 3,
+          "end_byte": 31,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
           "children": []
         },
         {
           "level": 5,
-          "name": "FILLER",
+          "name": "ACCT-CALC-INT",
+          "path": "ACCT-IN-RECORD.ACCT-CALC-INT",
+          "pic": "9(07)V99",
+          "usage": "DISPLAY",
+          "start_byte": 32,
+          "byte_length": 9,
+          "end_byte": 40,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-NEW-BAL",
+          "path": "ACCT-IN-RECORD.ACCT-NEW-BAL",
+          "pic": "9(09)V99",
+          "usage": "DISPLAY",
+          "start_byte": 41,
+          "byte_length": 11,
+          "end_byte": 51,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-STATUS",
+          "path": "ACCT-IN-RECORD.ACCT-STATUS",
+          "pic": "X(04)",
+          "usage": "DISPLAY",
+          "start_byte": 52,
+          "byte_length": 4,
+          "end_byte": 55,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-FILLER",
+          "path": "ACCT-IN-RECORD.ACCT-FILLER",
+          "pic": "X(25)",
+          "usage": "DISPLAY",
+          "start_byte": 56,
+          "byte_length": 25,
+          "end_byte": 80,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
           "children": []
         }
       ]
     }
   },
+  "input_layout": {
+    "record_name": "ACCT-IN-RECORD",
+    "record_width": 80,
+    "source_file": "CBACT04C.cbl",
+    "warnings": [],
+    "fields": [
+      {
+        "level": 1,
+        "name": "ACCT-IN-RECORD",
+        "path": "ACCT-IN-RECORD",
+        "pic": null,
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 80,
+        "end_byte": 80,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-ID",
+        "path": "ACCT-IN-RECORD.ACCT-ID",
+        "pic": "9(11)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 11,
+        "end_byte": 11,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-CURR-BAL",
+        "path": "ACCT-IN-RECORD.ACCT-CURR-BAL",
+        "pic": "9(09)V99",
+        "usage": "DISPLAY",
+        "start_byte": 12,
+        "byte_length": 11,
+        "end_byte": 22,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-INT-RATE",
+        "path": "ACCT-IN-RECORD.ACCT-INT-RATE",
+        "pic": "9(02)V9(04)",
+        "usage": "DISPLAY",
+        "start_byte": 23,
+        "byte_length": 6,
+        "end_byte": 28,
+        "decimal_places": 4,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-CYCLE-DAYS",
+        "path": "ACCT-IN-RECORD.ACCT-CYCLE-DAYS",
+        "pic": "9(03)",
+        "usage": "DISPLAY",
+        "start_byte": 29,
+        "byte_length": 3,
+        "end_byte": 31,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-CALC-INT",
+        "path": "ACCT-IN-RECORD.ACCT-CALC-INT",
+        "pic": "9(07)V99",
+        "usage": "DISPLAY",
+        "start_byte": 32,
+        "byte_length": 9,
+        "end_byte": 40,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-NEW-BAL",
+        "path": "ACCT-IN-RECORD.ACCT-NEW-BAL",
+        "pic": "9(09)V99",
+        "usage": "DISPLAY",
+        "start_byte": 41,
+        "byte_length": 11,
+        "end_byte": 51,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-STATUS",
+        "path": "ACCT-IN-RECORD.ACCT-STATUS",
+        "pic": "X(04)",
+        "usage": "DISPLAY",
+        "start_byte": 52,
+        "byte_length": 4,
+        "end_byte": 55,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "ACCT-FILLER",
+        "path": "ACCT-IN-RECORD.ACCT-FILLER",
+        "pic": "X(25)",
+        "usage": "DISPLAY",
+        "start_byte": 56,
+        "byte_length": 25,
+        "end_byte": 80,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "ACCT-IN-RECORD",
+      "path": "ACCT-IN-RECORD",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 80,
+      "end_byte": 80,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
+      "children": [
+        {
+          "level": 5,
+          "name": "ACCT-ID",
+          "path": "ACCT-IN-RECORD.ACCT-ID",
+          "pic": "9(11)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 11,
+          "end_byte": 11,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-CURR-BAL",
+          "path": "ACCT-IN-RECORD.ACCT-CURR-BAL",
+          "pic": "9(09)V99",
+          "usage": "DISPLAY",
+          "start_byte": 12,
+          "byte_length": 11,
+          "end_byte": 22,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-INT-RATE",
+          "path": "ACCT-IN-RECORD.ACCT-INT-RATE",
+          "pic": "9(02)V9(04)",
+          "usage": "DISPLAY",
+          "start_byte": 23,
+          "byte_length": 6,
+          "end_byte": 28,
+          "decimal_places": 4,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-CYCLE-DAYS",
+          "path": "ACCT-IN-RECORD.ACCT-CYCLE-DAYS",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 29,
+          "byte_length": 3,
+          "end_byte": 31,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-CALC-INT",
+          "path": "ACCT-IN-RECORD.ACCT-CALC-INT",
+          "pic": "9(07)V99",
+          "usage": "DISPLAY",
+          "start_byte": 32,
+          "byte_length": 9,
+          "end_byte": 40,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-NEW-BAL",
+          "path": "ACCT-IN-RECORD.ACCT-NEW-BAL",
+          "pic": "9(09)V99",
+          "usage": "DISPLAY",
+          "start_byte": 41,
+          "byte_length": 11,
+          "end_byte": 51,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-STATUS",
+          "path": "ACCT-IN-RECORD.ACCT-STATUS",
+          "pic": "X(04)",
+          "usage": "DISPLAY",
+          "start_byte": 52,
+          "byte_length": 4,
+          "end_byte": 55,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "ACCT-FILLER",
+          "path": "ACCT-IN-RECORD.ACCT-FILLER",
+          "pic": "X(25)",
+          "usage": "DISPLAY",
+          "start_byte": 56,
+          "byte_length": 25,
+          "end_byte": 80,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        }
+      ]
+    }
+  },
+  "layout_source": "input_fallback",
   "verification": {
-    "status": "BYTE_DRIFT",
-    "record_parity_pct": 97.0,
-    "field_parity_pct": 99.25,
-    "records_expected": 100,
-    "records_actual": 100,
+    "status": "OK",
+    "record_parity_pct": 100,
+    "field_parity_pct": 100,
+    "records_expected": 3,
+    "records_actual": 3,
     "diff_counts": {
-      "value_mismatch": 3,
+      "value_mismatch": 0,
       "missing": 0,
       "extra": 0,
       "length_shift": 0
     },
-    "first_divergence": {
-      "record_index": 14,
-      "byte_start": 22,
-      "field_name": "INT-AMT"
-    },
+    "first_divergence": null,
     "truncated": false,
-    "diffs": [
-      {
-        "record_index": 14,
-        "kind": "VALUE_MISMATCH",
-        "byte_start": 22,
-        "byte_length": 6,
-        "byte_end": 27,
-        "field_name": "INT-AMT",
-        "field_path": "ACCT-RECORD.INT-AMT",
-        "expected_raw": "00 00 01 24 55 0C",
-        "actual_raw": "00 00 01 24 54 9C",
-        "expected_value": "1245.50",
-        "actual_value": "1245.49"
-      },
-      {
-        "record_index": 37,
-        "kind": "VALUE_MISMATCH",
-        "byte_start": 22,
-        "byte_length": 6,
-        "byte_end": 27,
-        "field_name": "INT-AMT",
-        "field_path": "ACCT-RECORD.INT-AMT",
-        "expected_raw": "00 00 00 08 73 5C",
-        "actual_raw": "00 00 00 08 73 4C",
-        "expected_value": "87.35",
-        "actual_value": "87.34"
-      },
-      {
-        "record_index": 82,
-        "kind": "VALUE_MISMATCH",
-        "byte_start": 22,
-        "byte_length": 6,
-        "byte_end": 27,
-        "field_name": "INT-AMT",
-        "field_path": "ACCT-RECORD.INT-AMT",
-        "expected_raw": "00 00 09 01 21 0C",
-        "actual_raw": "00 00 09 01 20 9C",
-        "expected_value": "9012.10",
-        "actual_value": "9012.09"
-      }
-    ],
+    "diffs": [],
     "artifacts": {
-      "cobol_output": "/tmp/vericore_demo/cobol/output.dat",
-      "python_output": "/tmp/vericore_demo/python/output.dat",
-      "diff_json": "/tmp/vericore_demo/artifacts/diff.json",
-      "diff_csv": "/tmp/vericore_demo/artifacts/diff.csv"
+      "cobol_output": "/tmp/vericore_cbact04c/cobol/output.dat",
+      "python_output": "/tmp/vericore_cbact04c/python/output.dat",
+      "diff_json": "/tmp/vericore_cbact04c/artifacts/diff.json",
+      "diff_csv": "/tmp/vericore_cbact04c/artifacts/diff.csv"
     }
+  },
+  "reference": {
+    "stage": "reference",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_cbact04c/cobol/output.dat",
+    "error_line": null
+  },
+  "candidate": {
+    "stage": "candidate",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_cbact04c/python/output.dat",
+    "error_line": null
   },
   "errors": [],
   "telemetry": {
     "model": "gemini-3.8-flash",
-    "latency_ms": 4210,
-    "tokens_in": 3180,
-    "tokens_out": 1240
+    "latency_ms": 3870,
+    "tokens_in": 2410,
+    "tokens_out": 960
   },
   "traceability_map": [
     {
       "block_id": "B1",
-      "cobol_paragraph": "MAIN-PARA",
+      "cobol_paragraph": "0000-MAIN-PARA",
       "cobol_lines": [
-        20,
-        22
+        39,
+        49
       ],
       "python_lines": [
-        12,
-        17
+        10,
+        11
       ],
-      "business_rule": "Open files and loop over records until end of file.",
+      "business_rule": "Open files and loop over 80-byte account records until end of file.",
       "risk_flag": "NONE",
       "review_status": "PENDING",
       "fields": []
     },
     {
       "block_id": "B2",
-      "cobol_paragraph": "READ-PARA",
+      "cobol_paragraph": "1000-READ-ACCT",
       "cobol_lines": [
-        23,
-        24
+        51,
+        54
       ],
       "python_lines": [
-        14,
-        15
+        13,
+        21
       ],
-      "business_rule": "Read one fixed-width record per iteration.",
+      "business_rule": "Read one fixed-width account record; set the EOF flag at end of file.",
       "risk_flag": "NONE",
       "review_status": "PENDING",
       "fields": []
     },
     {
       "block_id": "B3",
-      "cobol_paragraph": "INTEREST-PARA",
+      "cobol_paragraph": "2000-COMPUTE-INTEREST · ROUNDED",
       "cobol_lines": [
-        25,
-        26
+        57,
+        68
       ],
       "python_lines": [
-        8,
-        10
+        23,
+        31
       ],
-      "business_rule": "Monthly interest = balance x annual rate / 1200, ROUNDED (half-up).",
+      "business_rule": "Interest = balance x rate x cycle days / 36000, ROUNDED half-up; zero balance or rate yields ZERO status.",
       "risk_flag": "ROUNDING",
       "review_status": "PENDING",
       "fields": [
-        "INT-AMT"
+        "ACCT-CALC-INT",
+        "ACCT-NEW-BAL"
       ]
     },
     {
       "block_id": "B4",
-      "cobol_paragraph": "WRITE-PARA",
+      "cobol_paragraph": "2000-COMPUTE-INTEREST · WRITE",
       "cobol_lines": [
-        27,
-        28
+        69,
+        72
       ],
       "python_lines": [
-        16,
-        17
+        33,
+        35
       ],
-      "business_rule": "Pack COMP-3 fields and write the 100-byte record.",
-      "risk_flag": "COMP-3_PACKING",
+      "business_rule": "Overlay interest and new balance into the 80-byte image and write it (bytes 32-51).",
+      "risk_flag": "FIXED_WIDTH_MOVE",
       "review_status": "PENDING",
       "fields": [
-        "ACCT-BAL",
-        "INT-AMT"
+        "ACCT-CALC-INT",
+        "ACCT-NEW-BAL"
       ]
     }
   ],
-  "untested_branches": [
-    {
-      "cobol_paragraph": "NEG-BAL-PARA",
-      "cobol_lines": [
-        29,
-        30
-      ],
-      "reason": "No input record has a negative ACCT-BAL; sign handling is unverified."
-    }
-  ]
+  "untested_branches": []
 }

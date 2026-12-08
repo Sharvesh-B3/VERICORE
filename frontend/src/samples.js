@@ -1,10 +1,20 @@
 import local from './sample_response.json';
+import { buildScenarios, layoutFromSource, SCENARIO_META } from './sampleBuilders.js';
+import CBACT04C_SRC from './cobol/CBACT04C.cbl?raw';
+import CBTRN02C_SRC from './cobol/CBTRN02C.cbl?raw';
+import CBACT04C_PY from './py/cbact04c_verified.py?raw';
+import CBACT04C_DEFECT_PY from './py/cbact04c_defect.py?raw';
+import CBTRN02C_PY from './py/cbtrn02c_verified.py?raw';
 
-// Prefer the real contract sample at ../docs/sample_response.json; fall back to the bundled copy.
+// Prefer the real contract sample at ../docs/sample_response.json. It is only adopted for the
+// CBACT04C scenario when it describes the same record width as the bundled CardDemo layout
+// (80 B); the stock docs sample is the 20 B minimal.cbl fixture and must not clobber it.
 const globbed = import.meta.glob('../../docs/sample_response.json', { eager: true });
 const external = Object.values(globbed)[0];
 const rawExternal = external && (external.default ?? external);
-export const BASE = rawExternal
+const compatible = rawExternal?.layout?.record_width === local.layout.record_width;
+
+export const BASE = compatible
   ? {
       ...rawExternal,
       cobol_source: rawExternal.cobol_source ?? local.cobol_source,
@@ -21,33 +31,30 @@ const ZERO = { value_mismatch: 0, missing: 0, extra: 0, length_shift: 0 };
 export function toOk(r) {
   const o = clone(r);
   o.status = 'OK';
-  o.python_code = o.python_code.replace(/ROUND_DOWN/g, 'ROUND_HALF_UP');
-  o.verification = { ...o.verification, status: 'OK', record_parity_pct: 100, field_parity_pct: 100,
-    diff_counts: ZERO, first_divergence: null, truncated: false, diffs: [] };
+  o.python_code = (o.python_code || '').replace(/ROUND_DOWN|ROUND_HALF_EVEN/g, 'ROUND_HALF_UP');
+  o.verification = {
+    ...o.verification, status: 'OK', record_parity_pct: 100, field_parity_pct: 100,
+    diff_counts: ZERO, first_divergence: null, truncated: false, diffs: [],
+  };
   return o;
 }
 
-function transactionSample() {
-  const o = toOk(BASE);
-  const w = 350;
-  o.job_id = 'job_cbtrn02c';
-  o.layout.record_name = 'TRAN-RECORD';
-  o.layout.record_width = w;
-  o.layout.source_file = 'CBTRN02C.cbl';
-  const f = o.layout.fields;
-  f[0].byte_length = w; f[0].end_byte = w; f[0].name = 'TRAN-RECORD';
-  const filler = f[f.length - 1];
-  filler.pic = `X(${w - 27})`; filler.byte_length = w - 27; filler.end_byte = w;
-  o.layout.tree.name = 'TRAN-RECORD';
-  o.verification.records_expected = o.verification.records_actual = 250;
-  return o;
-}
+const S = buildScenarios({
+  cbact04c: CBACT04C_SRC, cbtrn02c: CBTRN02C_SRC,
+  cbact04cPy: CBACT04C_PY, cbtrn02cPy: CBTRN02C_PY, demoPy: CBACT04C_DEFECT_PY,
+});
+
+const preview = (o) => ({ cobol_source: o.cobol_source, layout: clone(o.layout), layout_source: o.layout_source });
 
 export const SAMPLES = [
-  { id: 'cbtrn02c', label: 'CBTRN02C — 350-byte Transaction Posting', make: transactionSample },
-  { id: 'cbact04c', label: 'CBACT04C — Interest & COMP-3 Rounding', make: () => clone(BASE) },
-  { id: 'demo', label: 'Live Demo: Controlled Rounding Defect', make: () => ({ ...clone(BASE), job_id: 'job_live_demo' }) },
+  { id: 'cbtrn02c', label: 'CBTRN02C — 350-byte Transaction Posting', make: () => clone(S.cbtrn02c), preview: () => preview(S.cbtrn02c) },
+  { id: 'cbact04c', label: 'CBACT04C — 80-byte Interest & ROUNDED', make: () => clone(BASE), preview: () => preview(BASE) },
+  { id: 'demo', label: 'Live Demo: Controlled Rounding Defect', make: () => clone(S.demo), preview: () => preview(S.demo) },
 ];
+
+// Ids used by the live FastAPI layer (samples/manifest.json).
+export const LIVE_SAMPLE_IDS = { cbtrn02c: 'CBTRN02C', cbact04c: 'CBACT04C', demo: 'ROUNDING_DEFECT_DEMO' };
+export { SCENARIO_META, layoutFromSource };
 
 export const FALLBACK_BENCHMARK = {
   rows: [

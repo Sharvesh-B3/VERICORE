@@ -1,5 +1,5 @@
 import { USE_MOCK_DATA, API_BASE } from './config.js';
-import { SAMPLES, BASE, toOk, FALLBACK_BENCHMARK } from './samples.js';
+import { SAMPLES, BASE, toOk, FALLBACK_BENCHMARK, LIVE_SAMPLE_IDS } from './samples.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -28,7 +28,12 @@ async function readErrors(res) {
 async function call(path, opts, onRetry) {
   const max = 3;
   for (let attempt = 0; attempt <= max; attempt++) {
-    const res = await fetch(`${API_BASE}${path}`, opts);
+    let res;
+    try {
+      res = await fetch(`${API_BASE}${path}`, opts);
+    } catch (e) {
+      throw new ApiError([{ kind: 'NETWORK_ERROR', stage: 'network', message: `Cannot reach the VERICORE API at ${API_BASE}`, detail: String(e?.message || e), line: null }], 0);
+    }
     if (res.status === 429 && attempt < max) {
       const waitSec = Number(res.headers.get('retry-after')) || 2 ** (attempt + 1);
       onRetry?.({ attempt: attempt + 1, max, waitSec });
@@ -36,7 +41,9 @@ async function call(path, opts, onRetry) {
       continue;
     }
     if (!res.ok) throw await readErrors(res);
-    return res.json();
+    return res.json().catch(() => {
+      throw new ApiError([{ kind: 'BAD_RESPONSE', stage: 'network', message: 'The API returned a non-JSON response', detail: '', line: null }], res.status);
+    });
   }
   throw new ApiError([{ kind: 'HTTP_429_RATE_LIMITED', message: 'Rate limited after retries' }], 429);
 }
@@ -55,7 +62,7 @@ export async function modernize({ cbl, dat, sampleId, simulate, onRetry }) {
   const fd = new FormData();
   if (cbl) fd.append('cobol_file', cbl);
   if (dat) fd.append('dat_file', dat);
-  if (sampleId && !cbl) fd.append('sample_id', sampleId);
+  if (sampleId && !cbl) fd.append('sample_id', LIVE_SAMPLE_IDS[sampleId] || sampleId);
   return call('/api/modernize', { method: 'POST', body: fd }, onRetry);
 }
 
@@ -75,14 +82,51 @@ export async function reverify(current, pythonCode, onRetry) {
 
 export async function review(jobId, blockId, status) {
   if (USE_MOCK_DATA) { await sleep(120); return { block_id: blockId, review_status: status }; }
-  return call(`/api/jobs/${jobId}/review`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ block_id: blockId, review_status: status }),
-  });
+  try {
+    return await call(`/api/jobs/${jobId}/review`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ block_id: blockId, review_status: status }),
+    });
+  } catch (e) {
+    // Optional endpoint: keep the approval client-side if the backend has not implemented it.
+    if ([404, 405, 501].includes(e?.http)) return { block_id: blockId, review_status: status, local: true };
+    throw e;
+  }
 }
 
 export async function benchmark() {
   if (USE_MOCK_DATA) return FALLBACK_BENCHMARK;
   try { return await call('/api/benchmark', {}); } catch { return { ...FALLBACK_BENCHMARK, source: 'fallback' }; }
+}
+
+// Live payloads from pipeline.py carry only {status, layout, verification, reference, candidate, errors}
+// (+ ids). Every optional key the UI reads is defaulted here so missing keys render empty states.
+const arr = (x) => (Array.isArray(x) ? x : []);
+export function normalizeResult(r) {
+  if (!r || typeof r !== 'object') return r;
+  const o = { ...r };
+  o.errors = arr(r.errors);
+  o.telemetry = r.telemetry && typeof r.telemetry === 'object' ? r.telemetry : null;
+  o.python_code = typeof r.python_code === 'string' ? r.python_code : '';
+  o.cobol_source = typeof r.cobol_source === 'string' ? r.cobol_source : '';
+  o.untested_branches = arr(r.untested_branches);
+  o.traceability_map = arr(r.traceability_map).map((b, i) => ({
+    cobol_lines: null, python_lines: null, fields: [], risk_flag: 'NONE', review_status: 'PENDING',
+    cobol_paragraph: `BLOCK-${i + 1}`, business_rule: '', ...b, block_id: b?.block_id ?? `B${i + 1}`,
+  }));
+  if (r.layout && typeof r.layout === 'object') {
+    o.layout = { ...r.layout, fields: arr(r.layout.fields), warnings: arr(r.layout.warnings) };
+  }
+  if (r.verification && typeof r.verification === 'object') {
+    const v = r.verification;
+    o.verification = {
+      ...v,
+      diffs: arr(v.diffs),
+      diff_counts: { value_mismatch: 0, missing: 0, extra: 0, length_shift: 0, ...(v.diff_counts || {}) },
+      first_divergence: v.first_divergence ?? null,
+      truncated: !!v.truncated,
+    };
+  }
+  return o;
 }
 
 export { BASE };

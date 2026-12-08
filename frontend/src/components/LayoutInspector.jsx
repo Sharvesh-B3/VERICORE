@@ -52,7 +52,7 @@ export function FieldTable({ layout, activeField }) {
                 <span className="font-medium text-wellT1">{f.name}</span>
               </div>
               <div className="tnum mt-0.5 text-[10px] text-wellT2">
-                len {f.byte_length} · dec {f.decimal_places}
+                len {f.byte_length} · dec {f.decimal_places ?? 0}
                 {f.sign ? ' · signed' : ''}
                 {f.flags?.length ? ` · ${f.flags.join(', ')}` : ''}
               </div>

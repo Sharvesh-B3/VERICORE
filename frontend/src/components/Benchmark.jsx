@@ -79,19 +79,19 @@ export default function Benchmark() {
 
   return (
     <div className="space-y-4">
-      {/* Header & Honest Data Banner */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      {/* Title row: pill lives in the same flex row as the title, so nothing overlaps the subtitle */}
+      <header className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[18px] font-bold tracking-tight text-ink1">Baseline Benchmark</h2>
-          <p className="mt-0.5 text-[12px] text-ink2">
-            Compare direct Gemini output against VERICORE&apos;s modernization and verification workflow
-          </p>
+          <span className="inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-edge bg-surface px-2.5 py-1 font-mono text-[11px] text-ink2 shadow-card">
+            <span className={`h-2 w-2 rounded-full ${data.source === 'fallback' ? 'bg-warn' : 'bg-ok'}`} />
+            Source: {data.source === 'fallback' ? 'Built-in reference fallback' : 'Live evaluate.py'}
+          </span>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-edge bg-surface px-2.5 py-1 font-mono text-[11px] text-ink2 shadow-card">
-          <span className={`h-2 w-2 rounded-full ${data.source === 'fallback' ? 'bg-warn' : 'bg-ok'}`} />
-          Source: {data.source === 'fallback' ? 'Built-in Reference Fallback' : 'Live evaluate.py'}
-        </span>
-      </div>
+        <p className="text-[12px] text-ink2">
+          Compare direct Gemini output against VERICORE&apos;s modernization and verification workflow
+        </p>
+      </header>
 
       {data.source === 'fallback' && (
         <div

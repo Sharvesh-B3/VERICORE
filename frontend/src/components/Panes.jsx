@@ -19,7 +19,7 @@ export function CobolPane({ source, hl, errLine }) {
     if (errLine) scrollTo(ref.current, errLine);
   }, [errLine]);
 
-  if (!source) {
+  if (!source || typeof source !== 'string') {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center bg-well p-6 text-center text-[12px] text-wellT2">
         No COBOL source text returned for this payload.
@@ -59,7 +59,7 @@ export function CobolPane({ source, hl, errLine }) {
   );
 }
 
-export function PythonPane({ code, setCode, hl, onReverify, busy, dirty, justVerified }) {
+export function PythonPane({ code = '', setCode, hl, onReverify, busy, dirty, justVerified, ready = false }) {
   const ref = useRef(null);
   useEffect(() => {
     if (hl?.py) scrollTo(ref.current, hl.py[0]);
@@ -86,7 +86,7 @@ export function PythonPane({ code, setCode, hl, onReverify, busy, dirty, justVer
           <button
             type="button"
             onClick={onReverify}
-            disabled={busy || !code}
+            disabled={busy || !code || ready}
             className="tx inline-flex items-center gap-1.5 rounded-md border border-teal/50 bg-teal/15 px-2.5 py-1 text-[11px] font-semibold text-teal hover:bg-teal/25 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy && (
@@ -97,8 +97,14 @@ export function PythonPane({ code, setCode, hl, onReverify, busy, dirty, justVer
         </div>
       </div>
 
+      {ready && (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-well p-6 text-center text-[12px] text-wellT2">
+          Ready — the modernized Python appears here after you run the pipeline.
+        </div>
+      )}
+
       {/* Deep Code Surface */}
-      <div ref={ref} className="well-scroll min-h-0 flex-1 overflow-auto bg-well">
+      <div ref={ref} hidden={ready} className="well-scroll min-h-0 flex-1 overflow-auto bg-well">
         <div className="relative" style={{ height, minWidth: 60 + longest * 7.4 + 24 }}>
           <div
             className="tnum absolute left-0 top-0 w-12 select-none border-r border-wellEdge/60 text-right text-wellT2/55"
@@ -121,6 +127,7 @@ export function PythonPane({ code, setCode, hl, onReverify, busy, dirty, justVer
 
           <textarea
             value={code}
+            placeholder="# No Python source was returned for this run. Paste a candidate here and click Re-Verify."
             onChange={(e) => setCode(e.target.value)}
             spellCheck={false}
             wrap="off"

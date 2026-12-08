@@ -4,8 +4,8 @@ import { USE_MOCK_DATA } from '../config.js';
 
 const SCENARIO_PILLS = {
   cbtrn02c: { name: 'CBTRN02C', tag: '350B Posting', title: '350-byte Daily Transaction Posting (AWS CardDemo)' },
-  cbact04c: { name: 'CBACT04C', tag: 'Interest & COMP-3', title: 'Account Interest & COMP-3 Rounding (AWS CardDemo)' },
-  demo: { name: 'Rounding Defect Demo', tag: '1¢ Drift Loop', title: '1-cent ROUND_HALF_UP drift injection & repair loop' },
+  cbact04c: { name: 'CBACT04C', tag: '80B Interest', title: '80-byte Account Interest with COBOL ROUNDED (AWS CardDemo)' },
+  demo: { name: 'Rounding Defect Demo', tag: '1¢ Drift · 80B', title: '1-cent ROUND_HALF_UP drift injection & repair loop' },
 };
 
 const SIM = [
@@ -95,10 +95,14 @@ function Spinner() {
   );
 }
 
-export default function Ingestion({ onRun, busy, runState, activeSample = 'cbact04c' }) {
+export default function Ingestion({ onRun, busy, runState, scenario = 'cbact04c', onScenario, onCbl }) {
   const [cbl, setCbl] = useState(null);
   const [dat, setDat] = useState(null);
-  const [sampleId, setSampleId] = useState(activeSample);
+  const sampleId = scenario;
+  const pickCbl = (f) => {
+    setCbl(f);
+    onCbl?.(f);
+  };
   const [simulate, setSimulate] = useState('');
   const sim = SIM.find((s) => s[0] === simulate) || SIM[0];
 
@@ -129,9 +133,9 @@ export default function Ingestion({ onRun, busy, runState, activeSample = 'cbact
                 title={meta.title}
                 aria-pressed={active}
                 onClick={() => {
-                  setSampleId(s.id);
                   setCbl(null);
-                  onRun({ sampleId: s.id, simulate });
+                  setDat(null);
+                  onScenario?.(s.id);
                 }}
                 className={`tx inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium ${
                   active
@@ -157,7 +161,7 @@ export default function Ingestion({ onRun, busy, runState, activeSample = 'cbact
 
       {/* 2. Source Upload Pills + 3. Failure Simulation + 4. Primary CTA */}
       <div className="flex flex-wrap items-center gap-2">
-        <FilePill label=".cbl Source" ext=".cbl,.cob,.cobol" file={cbl} onFile={setCbl} />
+        <FilePill label=".cbl Source" ext=".cbl,.cob,.cobol" file={cbl} onFile={pickCbl} />
         <FilePill label=".dat Input Records" ext=".dat" file={dat} onFile={setDat} />
 
         <div className="h-5 w-px bg-edge hidden sm:block" aria-hidden="true" />

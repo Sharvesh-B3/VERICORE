@@ -9,7 +9,7 @@ const STATUS_BADGE = {
   PENDING: 'border-edge bg-surface2 text-ink2',
 };
 
-export function TraceDrawer({ blocks, reviews, activeId, onSelect, onReview }) {
+export function TraceDrawer({ blocks = [], reviews = {}, activeId, onSelect, onReview, ready = false }) {
   const flagged = blocks.filter(isFlagged);
   const done = flagged.filter((b) => (reviews[b.block_id] || b.review_status) === 'APPROVED').length;
 
@@ -35,7 +35,9 @@ export function TraceDrawer({ blocks, reviews, activeId, onSelect, onReview }) {
       <div className="min-h-0 flex-1 space-y-2 overflow-auto bg-canvas/50 p-2.5">
         {blocks.length === 0 && (
           <div className="rounded-md border border-edge bg-surface p-3 text-[12px] text-ink2">
-            No traceability blocks returned for this run.
+            {ready
+              ? 'Ready — traceability blocks and human-review controls appear after the pipeline runs.'
+              : 'No traceability blocks returned for this run.'}
           </div>
         )}
 

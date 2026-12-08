@@ -13,7 +13,7 @@ export default function ByteRuler({ layout, activeField, bytes }) {
         <div className="flex h-full">
           {leaves.map((f) => {
             const pct = (f.byte_length / w) * 100;
-            const filler = f.name === 'FILLER';
+            const filler = /FILLER/.test(f.name);
             const c3 = f.usage === 'COMP-3';
             const cls = filler
               ? 'hatch bg-well'
