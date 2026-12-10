@@ -6,6 +6,8 @@ POST /api/modernize                 COBOL + data -> layout -> Gemini -> verify
 POST /api/jobs/{job_id}/reverify    human-edited Python -> verify (zero tokens)
 POST /api/jobs/{job_id}/review      record APPROVED / REJECTED per block
 GET  /api/jobs/{job_id}             rehydrate a job after a page reload
+GET  /api/jobs/{job_id}/artifacts/{filename}
+                                    raw diff.csv / diff.json from the sandbox
 GET  /api/jobs/{job_id}/export      ZIP: verified.py + parity.json + parity.csv
 GET  /api/samples                   Vikas's sample manifest / directory scan
 GET  /api/benchmark                 pre-computed baseline vs VERICORE results
@@ -34,7 +36,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 # Load backend/.env *before* importing our own modules: gemini_client reads its
@@ -392,6 +394,49 @@ def _diff_csv(verification: schemas.VerificationBlock) -> str:
             ]
         )
     return buffer.getvalue()
+
+
+# Raw verifier artifacts exposed to the UI. The whitelist is also the only
+# thing standing between a request and the filesystem: unknown names 404
+# before any path is built.
+_ARTIFACT_TYPES = {
+    "diff.csv": ("diff_csv", "text/csv"),
+    "diff.json": ("diff_json", "application/json"),
+}
+_SAFE_JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+
+def _artifact_path(job_id: str, filename: str) -> Path | None:
+    """Resolve ``diff.csv`` / ``diff.json`` for a job.
+
+    The verifier writes both files to ``$VERICORE_TMP/vericore_{job_id}/artifacts``.
+    Prefer the path recorded with the verification report so old jobs keep
+    working after a tmp-directory change, and fall back to the canonical spot.
+    """
+    entry = _ARTIFACT_TYPES.get(filename)
+    if entry is None or not _SAFE_JOB_ID.match(job_id):
+        return None
+
+    stored_key = entry[0]
+    run = database.get_latest_verification(job_id) or {}
+    artifacts = ((run.get("report") or {}).get("verification") or {}).get("artifacts") or {}
+    candidates: list[Path] = []
+    if artifacts.get(stored_key):
+        candidates.append(Path(artifacts[stored_key]))
+    candidates.append(
+        Path(os.environ.get("VERICORE_TMP", "/tmp"))
+        / f"vericore_{job_id}"
+        / "artifacts"
+        / filename
+    )
+
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:
+            continue
+    return None
 
 
 def _cobc_path() -> str | None:
@@ -796,6 +841,45 @@ def review(job_id: str, body: schemas.ReviewRequest):
     job = _build_job_response(job_id)
     assert job is not None
     return {"job_id": job_id, "review": job.review}
+
+
+@app.get("/api/jobs/{job_id}/artifacts/{filename}")
+def artifact(job_id: str, filename: str):
+    """Serve the full, untruncated verifier receipts for a job.
+
+    The JSON payload truncates large diff lists; these are the files the
+    verifier wrote next to the run (``diff.csv`` / ``diff.json``).
+    """
+    row = _job_row(job_id)
+    if row is None:
+        return _error_response(404, "NOT_FOUND", f"job {job_id!r} does not exist")
+
+    entry = _ARTIFACT_TYPES.get(filename)
+    if entry is None:
+        return _error_response(
+            404,
+            "NOT_FOUND",
+            f"unknown artifact {filename!r}",
+            detail="Available artifacts: diff.csv, diff.json",
+            job_id=job_id,
+        )
+
+    path = _artifact_path(job_id, filename)
+    if path is None:
+        return _error_response(
+            404,
+            "NOT_FOUND",
+            f"{filename} is not available for job {job_id!r}",
+            detail="Re-run verification to regenerate the sandbox artifacts",
+            job_id=job_id,
+        )
+
+    return FileResponse(
+        path,
+        media_type=entry[1],
+        filename=f"vericore_{job_id}_{filename}",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/jobs/{job_id}/export")

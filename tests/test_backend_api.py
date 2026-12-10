@@ -17,9 +17,14 @@ They are deliberately pure-function tests: ``starlette.testclient`` needs
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
+
+from fastapi.responses import FileResponse
 
 from backend import gemini_client, main, schemas, warm_cache
 
@@ -112,6 +117,17 @@ class WirePayloadTests(unittest.TestCase):
     def test_flat_keys_the_frontend_reads(self) -> None:
         wire = schemas.wire_payload(self._job())
         self.assertNotIn("translation", wire)
+        # The editable Python pane + Re-Verify loop reads these off the top
+        # level, next to the deterministic pipeline output.
+        for key in (
+            "cobol_source",
+            "python_code",
+            "telemetry",
+            "traceability_map",
+            "untested_branches",
+        ):
+            with self.subTest(key=key):
+                self.assertIsNotNone(wire.get(key), f"{key} missing from wire payload")
         self.assertEqual(wire["python_code"], "def main():\n    return 0\n")
         self.assertTrue(wire["cobol_source"].startswith("       IDENTIFICATION"))
         self.assertEqual(wire["status"], "OK")
@@ -139,6 +155,86 @@ class WirePayloadTests(unittest.TestCase):
         self.assertEqual(telemetry["tokens"], 15)
         self.assertEqual(telemetry["tokens_in"], 10)
         self.assertEqual(telemetry["tokens_out"], 5)
+
+
+class ArtifactRouteTests(unittest.TestCase):
+    """``GET /api/jobs/{job_id}/artifacts/{filename}`` serves the raw receipts."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.old_tmp = os.environ.get("VERICORE_TMP")
+        os.environ["VERICORE_TMP"] = self.tmp.name
+        self.addCleanup(self._restore_tmp)
+
+    def _restore_tmp(self) -> None:
+        if self.old_tmp is None:
+            os.environ.pop("VERICORE_TMP", None)
+        else:
+            os.environ["VERICORE_TMP"] = self.old_tmp
+
+    def _write(self, job_id: str, filename: str, text: str) -> Path:
+        directory = Path(self.tmp.name) / f"vericore_{job_id}" / "artifacts"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / filename
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_serves_both_receipts_as_attachments(self) -> None:
+        job_id = "abc123"
+        self._write(job_id, "diff.csv", "record_index,kind\n0,value_mismatch\n")
+        self._write(job_id, "diff.json", '{"status": "BYTE_DRIFT"}')
+
+        with mock.patch.object(main, "_job_row", return_value={"job_id": job_id}), \
+             mock.patch.object(main.database, "get_latest_verification", return_value=None):
+            csv_response = main.artifact(job_id, "diff.csv")
+            json_response = main.artifact(job_id, "diff.json")
+
+        self.assertIsInstance(csv_response, FileResponse)
+        self.assertIsInstance(json_response, FileResponse)
+        self.assertEqual(csv_response.media_type, "text/csv")
+        self.assertEqual(json_response.media_type, "application/json")
+        self.assertIn(
+            f"vericore_{job_id}_diff.csv",
+            csv_response.headers["content-disposition"],
+        )
+
+    def test_prefers_the_path_recorded_with_the_verification(self) -> None:
+        stored = Path(self.tmp.name) / "recorded" / "diff.csv"
+        stored.parent.mkdir(parents=True, exist_ok=True)
+        stored.write_text("from-report\n", encoding="utf-8")
+        run = {"report": {"verification": {"artifacts": {"diff_csv": str(stored)}}}}
+
+        with mock.patch.object(main.database, "get_latest_verification", return_value=run):
+            self.assertEqual(main._artifact_path("abc123", "diff.csv"), stored)
+
+    def test_rejects_unlisted_names_and_unsafe_ids(self) -> None:
+        self.assertIsNone(main._artifact_path("abc123", "../../etc/passwd"))
+        self.assertIsNone(main._artifact_path("abc123", "output.dat"))
+        self.assertIsNone(main._artifact_path("../escape", "diff.csv"))
+
+    def test_unknown_filename_404s_with_the_available_list(self) -> None:
+        with mock.patch.object(main, "_job_row", return_value={"job_id": "abc123"}):
+            response = main.artifact("abc123", "output.dat")
+
+        self.assertEqual(response.status_code, 404)
+        error = json.loads(response.body)["error"]
+        self.assertIn("Available artifacts", error["detail"])
+
+    def test_unknown_job_404s(self) -> None:
+        with mock.patch.object(main, "_job_row", return_value=None):
+            response = main.artifact("does-not-exist", "diff.csv")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body)["error"]["kind"], "NOT_FOUND")
+
+    def test_missing_sandbox_file_404s_with_a_rerun_hint(self) -> None:
+        with mock.patch.object(main, "_job_row", return_value={"job_id": "gone123"}), \
+             mock.patch.object(main.database, "get_latest_verification", return_value=None):
+            response = main.artifact("gone123", "diff.csv")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("Re-run verification", json.loads(response.body)["error"]["detail"])
 
 
 class ReviewRequestTests(unittest.TestCase):
