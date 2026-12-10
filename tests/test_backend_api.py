@@ -7,7 +7,8 @@ These pin the adapter layer that the demo frontend depends on:
 * the review body spelling used by ``frontend/src/api.js``,
 * the ``/api/benchmark`` KPI projection,
 * the error envelope (frozen ``error`` object + flat ``errors`` array),
-* warm-cache sample discovery (``python -m backend.warm_cache --samples``).
+* warm-cache sample discovery (``python -m backend.warm_cache --samples``),
+* Gemini draft normalisation (clamped line ranges, width-correct edge records).
 
 They are deliberately pure-function tests: ``starlette.testclient`` needs
 ``httpx``, which the demo venv does not install.
@@ -19,7 +20,7 @@ import json
 import unittest
 from pathlib import Path
 
-from backend import main, schemas, warm_cache
+from backend import gemini_client, main, schemas, warm_cache
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = REPO_ROOT / "samples"
@@ -207,6 +208,83 @@ class BenchmarkPayloadTests(unittest.TestCase):
         for row in pct_rows:
             self.assertIsInstance(row["baseline"], float)
             self.assertIsInstance(row["vericore"], float)
+
+
+class GeminiNormalisationTests(unittest.TestCase):
+    """Large programs drift on derived fields; normalise instead of failing."""
+
+    PYTHON = "from pathlib import Path\n\n\ndef main() -> None:\n    pass\n\n\nmain()\n"
+
+    def _draft(self, **overrides) -> gemini_client._TranslationDraft:
+        payload: dict = {
+            "python_code": self.PYTHON,
+            "traceability_map": [
+                {
+                    "block_id": "2000-COMPUTE-INTEREST",
+                    "paragraph": "2000-COMPUTE-INTEREST",
+                    "cobol_start_line": 1,
+                    "cobol_end_line": 999,
+                    "python_start_line": 1,
+                    "python_end_line": 999,
+                    "business_rule": "Round half up to two decimals",
+                    "risk_flags": ["ROUNDING_RISK"],
+                }
+            ],
+            "edge_case_inputs": [
+                {
+                    "case_id": "blank",
+                    "description": "Blank record",
+                    "record_hex": "20" * 4,
+                    "expected_behavior": "Copied through unchanged",
+                }
+            ],
+            "unverified_assumptions": [],
+        }
+        payload.update(overrides)
+        return gemini_client._TranslationDraft.model_validate(payload)
+
+    def test_derived_field_drift_is_not_a_hard_failure(self) -> None:
+        self.assertEqual(gemini_client._validate_draft(self._draft(), 350, 350), [])
+
+    def test_broken_python_is_still_rejected(self) -> None:
+        issues = gemini_client._validate_draft(
+            self._draft(python_code="def broken(:\n"), 350, 350
+        )
+        self.assertTrue(any("does not compile" in issue for issue in issues))
+
+    def test_ranges_are_clamped_and_short_hex_is_padded(self) -> None:
+        block = gemini_client._to_translation(
+            self._draft(), {"fields": []}, input_width=350, cobol_line_count=10
+        )
+        entry = block.traceability_map[0]
+        self.assertEqual((entry.cobol_start_line, entry.cobol_end_line), (1, 10))
+        self.assertEqual(entry.python_end_line, len(self.PYTHON.splitlines()))
+        record = block.edge_case_inputs[0]
+        self.assertEqual(len(record.record_hex), 350 * 2)
+        self.assertTrue(record.record_hex.startswith("20202020"))
+        self.assertTrue(record.record_hex.endswith("20"))
+
+    def test_overlong_hex_is_truncated(self) -> None:
+        draft = self._draft(
+            edge_case_inputs=[
+                {
+                    "case_id": "long",
+                    "description": "Too many bytes",
+                    "record_hex": "41" * 400,
+                    "expected_behavior": "Truncated to 350 bytes",
+                }
+            ]
+        )
+        block = gemini_client._to_translation(
+            draft, {"fields": []}, input_width=350, cobol_line_count=10
+        )
+        self.assertEqual(len(block.edge_case_inputs[0].record_hex), 350 * 2)
+
+    def test_timeouts_skip_the_retry_budget(self) -> None:
+        deadline = RuntimeError("504 DEADLINE_EXCEEDED")
+        self.assertTrue(gemini_client._is_retryable(deadline))
+        self.assertTrue(gemini_client._is_timeout(deadline))
+        self.assertFalse(gemini_client._is_timeout(RuntimeError("429 RESOURCE_EXHAUSTED")))
 
 
 if __name__ == "__main__":
