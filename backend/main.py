@@ -241,8 +241,12 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
     if not errors and row.get("last_error"):
         errors = [schemas.ApiError.model_validate(row["last_error"])]
 
-    layout_json = report.get("layout") or row.get("output_layout")
-    input_layout_json = report.get("input_layout") or row.get("input_layout")
+    layout_json = _with_display_source(
+        report.get("layout") or row.get("output_layout"), row.get("output_layout")
+    )
+    input_layout_json = _with_display_source(
+        report.get("input_layout") or row.get("input_layout"), row.get("input_layout")
+    )
 
     cobol_source: str | None = None
     cbl_path = row.get("cbl_path")
@@ -293,6 +297,31 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
 def _module_name(source: str, fallback: str) -> str:
     match = _MODULE_RE.search(source)
     return match.group(1).upper() if match else fallback.upper()
+
+
+def _source_display_name(cbl: UploadFile | None, module_name: str) -> str:
+    """Name shown in the UI layout chip.
+
+    Sandboxed inputs are always written as ``source.cbl``; the interface should
+    display the file the user actually chose (or ``<MODULE>.cbl`` for the
+    bundled samples) instead of leaking the sandbox name.
+    """
+
+    uploaded = (getattr(cbl, "filename", "") or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return uploaded or f"{module_name or 'program'}.cbl"
+
+
+def _with_display_source(layout: dict | None, stored: dict | None) -> dict | None:
+    """Keep the pipeline's byte mapping but restore the user-facing filename.
+
+    ``pipeline.verify_job`` re-parses the sandbox copy, whose ``source_file`` is
+    always ``source.cbl``; the job row keeps the display name captured at upload.
+    """
+
+    name = (stored or {}).get("source_file")
+    if layout and name and layout.get("source_file") != name:
+        return {**layout, "source_file": name}
+    return layout
 
 
 def _parse_layouts(cbl_path: Path) -> tuple[Any, Any]:
@@ -606,6 +635,9 @@ def modernize(
 
     output_layout_dict = output_layout.to_dict()
     input_layout_dict = input_layout.to_dict()
+    display_name = _source_display_name(cbl, module_name)
+    output_layout_dict["source_file"] = display_name
+    input_layout_dict["source_file"] = display_name
     database.set_job_status(
         job_id,
         "PENDING",

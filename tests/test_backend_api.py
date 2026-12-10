@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from backend import gemini_client, main, schemas, warm_cache
 
@@ -285,6 +286,26 @@ class GeminiNormalisationTests(unittest.TestCase):
         self.assertTrue(gemini_client._is_retryable(deadline))
         self.assertTrue(gemini_client._is_timeout(deadline))
         self.assertFalse(gemini_client._is_timeout(RuntimeError("429 RESOURCE_EXHAUSTED")))
+
+
+class SourceDisplayNameTests(unittest.TestCase):
+    def test_uploaded_name_wins_over_sandbox_name(self) -> None:
+        fake = SimpleNamespace(filename="C:\\work\\CBACT04C.cbl")
+        self.assertEqual(main._source_display_name(fake, "CBACT04C"), "CBACT04C.cbl")
+
+    def test_samples_use_module_name(self) -> None:
+        self.assertEqual(main._source_display_name(None, "CBTRN02C"), "CBTRN02C.cbl")
+
+    def test_pipeline_layout_keeps_display_name(self) -> None:
+        re_parsed = {"record_name": "ACCT-RECORD", "source_file": "source.cbl"}
+        stored = {"record_name": "ACCT-RECORD", "source_file": "CBACT04C.cbl"}
+        merged = main._with_display_source(re_parsed, stored)
+        self.assertEqual(merged["source_file"], "CBACT04C.cbl")
+        self.assertEqual(merged["record_name"], "ACCT-RECORD")
+
+    def test_missing_stored_layout_is_left_alone(self) -> None:
+        re_parsed = {"record_name": "X", "source_file": "source.cbl"}
+        self.assertIs(main._with_display_source(re_parsed, None), re_parsed)
 
 
 if __name__ == "__main__":
