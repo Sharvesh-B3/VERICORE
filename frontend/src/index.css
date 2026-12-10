@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply bg-canvas text-ink1 font-sans antialiased;
+  font-size: 13px;
+}
+
+:focus-visible {
+  outline: 2px solid #4285D4;
+  outline-offset: 1px;
+}
+
+/* Light chrome scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #CFD7D4; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #B8C2BE; }
+
+/* Dark technical well scrollbar */
+.well-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.well-scroll::-webkit-scrollbar-track { background: #101A22; }
+.well-scroll::-webkit-scrollbar-thumb { background: #243440; border-radius: 4px; }
+.well-scroll::-webkit-scrollbar-thumb:hover { background: #334857; }
+
+.hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(161, 176, 185, 0.28) 0 2px,
+    transparent 2px 7px
+  );
+}
+
+.hatch-err {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(214, 91, 97, 0.25) 0 3px,
+    rgba(214, 91, 97, 0.08) 3px 8px
+  );
+}
+
+.card {
+  @apply rounded-lg border border-edge bg-surface shadow-card;
+}
+
+.well-card {
+  @apply rounded-lg border border-wellEdge bg-well text-wellT1;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.tx {
+  transition: background-color .15s, border-color .15s, color .15s, opacity .15s, box-shadow .15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

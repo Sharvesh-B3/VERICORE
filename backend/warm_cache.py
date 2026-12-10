@@ -153,6 +153,19 @@ def _manifest_entries() -> list[dict] | None:
     return None
 
 
+def _candidate_paths(name: str) -> list[Path]:
+    """Manifest paths are repo-root relative; accept samples-relative too."""
+
+    raw = Path(str(name))
+    if raw.is_absolute():
+        return [raw]
+    return [REPO_ROOT / raw, SAMPLES_DIR / raw]
+
+
+def _locate(name: str) -> Path | None:
+    return next((path for path in _candidate_paths(name) if path.is_file()), None)
+
+
 def _sample_pairs() -> list[tuple[Path, Path]]:
     if not SAMPLES_DIR.is_dir():
         raise SystemExit(
@@ -166,9 +179,9 @@ def _sample_pairs() -> list[tuple[Path, Path]]:
         dat_name = entry.get("dat") or entry.get("dat_path") or entry.get("input")
         if not cbl_name or not dat_name:
             continue
-        cbl = (SAMPLES_DIR / str(cbl_name)).resolve()
-        dat = (SAMPLES_DIR / str(dat_name)).resolve()
-        if cbl.is_file() and dat.is_file():
+        cbl = _locate(str(cbl_name))
+        dat = _locate(str(dat_name))
+        if cbl is not None and dat is not None:
             pairs.append((cbl, dat))
 
     if not pairs:

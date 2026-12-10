@@ -5,7 +5,9 @@ These pin the adapter layer that the demo frontend depends on:
 * ``sample_id`` resolution (manifest ids, frontend ids, aliases),
 * the flat ``/api/modernize`` wire shape,
 * the review body spelling used by ``frontend/src/api.js``,
-* the ``/api/benchmark`` KPI projection.
+* the ``/api/benchmark`` KPI projection,
+* the error envelope (frozen ``error`` object + flat ``errors`` array),
+* warm-cache sample discovery (``python -m backend.warm_cache --samples``).
 
 They are deliberately pure-function tests: ``starlette.testclient`` needs
 ``httpx``, which the demo venv does not install.
@@ -13,10 +15,11 @@ They are deliberately pure-function tests: ``starlette.testclient`` needs
 
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
-from backend import main, schemas
+from backend import main, schemas, warm_cache
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = REPO_ROOT / "samples"
@@ -152,6 +155,40 @@ class ReviewRequestTests(unittest.TestCase):
     def test_requires_one_of_the_two_spellings(self) -> None:
         with self.assertRaises(ValueError):
             schemas.ReviewRequest.model_validate({"block_id": "blk_2000"})
+
+
+class ErrorEnvelopeTests(unittest.TestCase):
+    def test_flat_errors_array_mirrors_the_frozen_error_object(self) -> None:
+        response = main._error_response(
+            400,
+            "INPUT_INVALID",
+            ".dat width mismatch",
+            detail="expected 350 bytes",
+            stage="input",
+            job_id="job_abc",
+        )
+        payload = json.loads(response.body)
+        self.assertEqual(payload["error"]["kind"], "INPUT_INVALID")
+        self.assertEqual(payload["errors"], [payload["error"]])
+        self.assertEqual(payload["job_id"], "job_abc")
+
+
+@unittest.skipUnless(HAS_MANIFEST, "samples/manifest.json not present")
+class WarmCacheTests(unittest.TestCase):
+    def test_manifest_pairs_resolve_without_doubling_samples(self) -> None:
+        pairs = warm_cache._sample_pairs()
+        self.assertTrue(pairs)
+        for cbl, dat in pairs:
+            with self.subTest(cbl=cbl.name):
+                self.assertEqual(cbl.suffix, ".cbl")
+                self.assertTrue(cbl.is_file())
+                self.assertTrue(dat.is_file())
+                self.assertNotIn("samples/samples", cbl.as_posix())
+                self.assertNotIn("samples/samples", dat.as_posix())
+
+    def test_manifest_pair_count_matches_manifest(self) -> None:
+        entries = warm_cache._manifest_entries() or []
+        self.assertEqual(len(warm_cache._sample_pairs()), len(entries))
 
 
 class BenchmarkPayloadTests(unittest.TestCase):

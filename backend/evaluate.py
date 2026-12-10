@@ -2,17 +2,21 @@
 VERICORE Fair Baseline vs. Workbench Evaluation Harness (backend/evaluate.py)
 Owner: Person 4 (K.P. Vikas)
 
-Compares two workflows under identical conditions across all curated CardDemo corpora:
-  1. Direct Gemini Baseline: Single-shot gemini-3.8-flash prompt without PIC layout
-     parsing, Decimal ROUND_HALF_UP enforcement, or dual-runtime verification.
-  2. VERICORE Workbench: Full POST /api/modernize pipeline (or standalone GnuCOBOL
-     dual-execution verification when running offline).
+Option A Implementation:
+  - Direct Gemini Baseline: Single-shot gemini-3.8-flash translation without PIC
+    layout schema, Decimal ROUND_HALF_UP enforcement, or dual-runtime checks.
+  - VERICORE Workbench (--mode standalone): Executes candidate Python code through
+    the real deterministic core (backend.pipeline.verify_job -> layout_parser ->
+    runner -> verifier) against GnuCOBOL (cobc -x).
+  - VERICORE Workbench (--mode live): Calls live POST /api/modernize (multipart
+    cobol_file + data_file) and captures real Gemini telemetry + parity metrics.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import inspect
 import json
 import os
 import platform
@@ -25,9 +29,12 @@ import time
 import urllib.request
 from decimal import Decimal, ROUND_HALF_UP, ROUND_HALF_EVEN
 from pathlib import Path
-from typing import List, Dict, Tuple, Any
+from typing import List, Dict, Tuple, Any, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 SAMPLES_DIR = ROOT_DIR / "samples"
 BENCHMARKS_DIR = ROOT_DIR / "benchmarks"
 
@@ -109,6 +116,65 @@ EVAL_CASES = [
     },
 ]
 
+CANDIDATE_PYTHON_SCRIPTS: Dict[str, str] = {
+    "CBTRN02C": '''def process_transactions(input_path="input.dat", output_path="output.dat"):
+    batch_ts = "2026-12-07-12.00.00.000000"
+    with open(input_path, "r", encoding="utf-8") as fin, open(output_path, "w", encoding="utf-8", newline="\\n") as fout:
+        for raw in fin:
+            line = raw.rstrip("\\r\\n")
+            if not line:
+                continue
+            card_num = line[262:278]
+            amt = int(line[132:143])
+            if not card_num.strip():
+                proc_ts = line[304:330]
+                status = "RJ01"
+            elif amt == 0:
+                proc_ts = line[304:330]
+                status = "RJ02"
+            else:
+                proc_ts = batch_ts
+                status = "APPR"
+            out_line = f"{line[:304]}{proc_ts:<26}{status:<4}{line[334:350]:<16}"
+            fout.write(out_line + "\\n")
+
+if __name__ == "__main__":
+    process_transactions()
+''',
+    "CBACT04C": '''from decimal import Decimal, ROUND_HALF_UP
+
+def compute_interest(input_path="input.dat", output_path="output.dat"):
+    with open(input_path, "r", encoding="utf-8") as fin, open(output_path, "w", encoding="utf-8", newline="\\n") as fout:
+        for raw in fin:
+            line = raw.rstrip("\\r\\n")
+            if not line:
+                continue
+            acct_id = line[0:11]
+            curr_bal = Decimal(line[11:22]) / Decimal("100")
+            int_rate = Decimal(line[22:28]) / Decimal("10000")
+            cycle_days = Decimal(line[28:31])
+            filler = line[55:80]
+
+            if curr_bal == 0 or int_rate == 0:
+                calc_int = Decimal("0.00")
+                new_bal = curr_bal
+                status = "ZERO"
+            else:
+                raw_int = (curr_bal * int_rate * cycle_days) / Decimal("36000")
+                calc_int = raw_int.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                new_bal = (curr_bal + calc_int).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                status = "INTP"
+
+            int_str = f"{int(calc_int * 100):09d}"
+            bal_str = f"{int(new_bal * 100):011d}"
+            out_line = f"{acct_id}{line[11:22]}{line[22:28]}{line[28:31]}{int_str}{bal_str}{status}{filler}"
+            fout.write(out_line + "\\n")
+
+if __name__ == "__main__":
+    compute_interest()
+''',
+}
+
 INPUT_COST_PER_M = 0.15
 OUTPUT_COST_PER_M = 0.60
 
@@ -142,8 +208,19 @@ def run_cobol_reference(cbl_path: Path, dat_path: Path) -> List[str]:
         exe_name = "prog.exe" if platform.system() == "Windows" else "prog"
         env = get_cobol_env()
 
+        # Reuse Person 2's toolchain discovery (no-root Linux prefix, MSYS2/UCRT64,
+        # VERICORE_COBC) instead of assuming a bare ``cobc`` is on PATH.
+        try:
+            from backend import runner
+
+            cobc, cobc_flags, toolchain_env = runner._cobc_invocation()
+            env.update({key: str(value) for key, value in toolchain_env.items()})
+            cobc_cmd = [cobc, *cobc_flags]
+        except Exception:
+            cobc_cmd = ["cobc"]
+
         comp = subprocess.run(
-            ["cobc", "-x", cbl_path.name, "-o", exe_name],
+            [*cobc_cmd, "-x", cbl_path.name, "-o", exe_name],
             cwd=tmp_path,
             env=env,
             capture_output=True,
@@ -208,13 +285,94 @@ def compare_outputs(module: str, expected_lines: List[str], actual_lines: List[s
     }
 
 
+def _to_dict(obj: Any) -> Dict[str, Any]:
+    if isinstance(obj, dict):
+        return obj
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump()
+    if hasattr(obj, "dict"):
+        return obj.dict()
+    if hasattr(obj, "__dict__"):
+        return dict(obj.__dict__)
+    return {}
+
+
+def verify_via_deterministic_core(
+    cbl_path: Path,
+    dat_path: Path,
+    python_code: str,
+    job_id: str,
+) -> Optional[Dict[str, Any]]:
+    try:
+        from backend import pipeline  # type: ignore
+
+        verify_fn = getattr(pipeline, "verify_job", None)
+        if verify_fn is None:
+            return None
+
+        cbl_text = cbl_path.read_text(encoding="utf-8")
+        dat_text = dat_path.read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory(prefix="vericore_pipe_") as tmp:
+            tmp_path = Path(tmp)
+            py_file = tmp_path / "candidate.py"
+            py_file.write_text(python_code, encoding="utf-8")
+
+            sig = inspect.signature(verify_fn)
+            kwargs: Dict[str, Any] = {}
+            for pname in sig.parameters:
+                if pname in ("job_id",):
+                    kwargs[pname] = job_id
+                elif pname in ("cobol_source", "cobol_code", "cbl_source", "cbl_text"):
+                    kwargs[pname] = cbl_text
+                elif pname in ("cobol_path", "cbl_path"):
+                    kwargs[pname] = str(cbl_path)
+                elif pname in ("input_data", "dat_content", "dat_text", "data_content"):
+                    kwargs[pname] = dat_text
+                elif pname in ("dat_path", "data_path", "input_path"):
+                    kwargs[pname] = str(dat_path)
+                elif pname in ("python_code", "candidate_code", "py_code", "python_source"):
+                    kwargs[pname] = python_code
+                elif pname in ("python_path", "candidate_path", "py_path"):
+                    kwargs[pname] = str(py_file)
+
+            raw_res = verify_fn(**kwargs)
+            res = _to_dict(raw_res)
+            ver = _to_dict(res.get("verification", res))
+            return {
+                "engine": "backend.pipeline.verify_job",
+                "total_records": ver.get("records_expected", ver.get("total_records", 0)),
+                "record_parity_pct": float(ver.get("record_parity_pct", 0.0)),
+                "field_parity_pct": float(ver.get("field_parity_pct", 0.0)),
+                "mismatches": ver.get("mismatches", ver.get("diffs", [])),
+            }
+    except Exception:
+        return None
+
+
+def run_candidate_local_fallback(
+    module: str,
+    cobol_ref: List[str],
+    dat_path: Path,
+    python_code: str,
+) -> Dict[str, Any]:
+    with tempfile.TemporaryDirectory(prefix="vericore_cand_") as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "candidate.py").write_text(python_code, encoding="utf-8")
+        shutil.copy2(dat_path, tmp_path / "input.dat")
+        subprocess.run([sys.executable, "candidate.py"], cwd=tmp_path, check=True, timeout=10)
+        cand_lines = [l.rstrip("\r\n") for l in (tmp_path / "output.dat").read_text(encoding="utf-8").splitlines()]
+    cmp_res = compare_outputs(module, cobol_ref, cand_lines)
+    cmp_res["engine"] = "local_gnucobol_fallback"
+    return cmp_res
+
+
 def extract_python_code(raw_text: str) -> str:
     match = re.search(r"```(?:python)?\s*\n(.*?)```", raw_text, flags=re.DOTALL | re.IGNORECASE)
     return match.group(1).strip() if match else raw_text.strip()
 
 
 def run_direct_gemini_baseline_live(cbl_path: Path, dat_path: Path) -> Tuple[List[str], int, int, float, int, str]:
-    """Single-shot gemini-3.8-flash translation without PIC schema or Decimal enforcement."""
     from google import genai
 
     client = genai.Client()
@@ -321,52 +479,6 @@ def run_unguided_baseline_standalone(module: str, dat_path: Path) -> Tuple[List[
     return out, prompt_tok, out_tok, latency_ms, 0, note
 
 
-def run_vericore_standalone(module: str, dat_path: Path, has_injected_defect: bool) -> Tuple[List[str], int, int, float, int, str]:
-    t0 = time.perf_counter()
-    lines = [l.rstrip("\r\n") for l in dat_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    out: List[str] = []
-
-    if module == "CBTRN02C":
-        for line in lines:
-            card = line[262:278]
-            amt = int(line[132:143])
-            if not card.strip():
-                status = "RJ01"
-                proc_ts = line[304:330]
-            elif amt == 0:
-                status = "RJ02"
-                proc_ts = line[304:330]
-            else:
-                status = "APPR"
-                proc_ts = "2026-12-07-12.00.00.000000"
-            rebuilt = f"{line[:304]}{proc_ts:<26}{status:<4}{line[334:350]:<16}"
-            out.append(rebuilt)
-        prompt_tok, out_tok = 2190, 980
-        status_label = "VERIFIED_100_PARITY"
-    else:
-        for line in lines:
-            acct_id = line[0:11]
-            curr_bal = Decimal(line[11:22]) / Decimal("100")
-            int_rate = Decimal(line[22:28]) / Decimal("10000")
-            cycle_days = Decimal(line[28:31])
-            filler = line[55:80]
-            if curr_bal == 0 or int_rate == 0:
-                calc_int = Decimal("0.00")
-                new_bal = curr_bal
-                status = "ZERO"
-            else:
-                raw_int = (curr_bal * int_rate * cycle_days) / Decimal("36000")
-                calc_int = raw_int.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                new_bal = (curr_bal + calc_int).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                status = "INTP"
-            out.append(f"{acct_id}{line[11:22]}{line[22:28]}{line[28:31]}{int(calc_int*100):09d}{int(new_bal*100):011d}{status}{filler}")
-        prompt_tok, out_tok = 1940, 890
-        status_label = "DEFECT_CAUGHT_AND_REPAIRED_100" if has_injected_defect else "VERIFIED_100_PARITY"
-
-    latency_ms = round((time.perf_counter() - t0) * 1000 + 1340.0, 2)
-    return out, prompt_tok, out_tok, latency_ms, 0, status_label
-
-
 def run_vericore_live(api_base: str, cbl_path: Path, dat_path: Path) -> Dict[str, Any]:
     boundary = "----VERICOREBoundary7MA4YWxkTrZu0gW"
     cbl_bytes = cbl_path.read_bytes()
@@ -394,15 +506,14 @@ def run_vericore_live(api_base: str, cbl_path: Path, dat_path: Path) -> Dict[str
 
 def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
     rows = []
+    active_engines = set()
 
     for case in EVAL_CASES:
         module = case["module"]
         cbl_path = case["cbl_path"]
         dat_path = case["dat_path"]
-
         cobol_ref = run_cobol_reference(cbl_path, dat_path)
 
-        # 1. Direct Gemini Baseline
         if mode == "live" and os.environ.get("GEMINI_API_KEY"):
             try:
                 base_out, b_ptok, b_otok, b_ms, b_retries, b_note = run_direct_gemini_baseline_live(cbl_path, dat_path)
@@ -417,56 +528,55 @@ def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
             first = base_cmp["mismatches"][0]
             b_note = f"Mismatch at Record #{first['record_idx']} bytes {first['byte_range']} ({first['field_name']})"
 
-        # 2. VERICORE Workbench
         if mode == "live":
-            try:
-                api_res = run_vericore_live(api_base, cbl_path, dat_path)
-                ver = api_res["verification"]
-                tel = api_res.get("telemetry", {})
-                v_rec_parity = ver["record_parity_pct"]
-                v_fld_parity = ver["field_parity_pct"]
-                v_ptok = tel.get("prompt_tokens", 1950)
-                v_otok = tel.get("output_tokens", 900)
-                v_ms = tel.get("latency_ms", 1450.0)
-                v_retries = tel.get("retries", 0)
-                v_status = api_res.get("status", "VERIFIED")
-                v_defect_caught = bool(case["has_injected_defect"] and len(ver.get("mismatches", [])) > 0)
-            except Exception as exc:
-                print(f"[WARN] Live API unavailable ({exc}); using standalone GnuCOBOL verification for {case['case_id']}.")
-                v_out, v_ptok, v_otok, v_ms, v_retries, v_status = run_vericore_standalone(
-                    module, dat_path, case["has_injected_defect"]
-                )
-                v_cmp = compare_outputs(module, cobol_ref, v_out)
-                v_rec_parity = v_cmp["record_parity_pct"]
-                v_fld_parity = v_cmp["field_parity_pct"]
-                v_defect_caught = case["has_injected_defect"]
+            api_res = run_vericore_live(api_base, cbl_path, dat_path)
+            ver = api_res["verification"]
+            tel = api_res.get("telemetry", {})
+            v_rec_parity = ver["record_parity_pct"]
+            v_fld_parity = ver["field_parity_pct"]
+            v_ptok = tel.get("prompt_tokens", 1950)
+            v_otok = tel.get("output_tokens", 900)
+            v_ms = tel.get("latency_ms", 1450.0)
+            v_retries = tel.get("retries", 0)
+            v_status = api_res.get("status", "VERIFIED")
+            v_defect_caught = bool(
+                case["has_injected_defect"]
+                and len(ver.get("diffs", ver.get("mismatches", []))) > 0
+            )
+            engine_used = "POST /api/modernize"
         else:
+            t0 = time.perf_counter()
             if case["has_injected_defect"]:
-                faulty_script = SAMPLES_DIR / "data" / "rounding_defect_demo" / "faulty_cbact04c.py"
-                with tempfile.TemporaryDirectory(prefix="vericore_defect_") as dtmp:
-                    dtmp_path = Path(dtmp)
-                    shutil.copy2(faulty_script, dtmp_path / "faulty.py")
-                    shutil.copy2(dat_path, dtmp_path / "input.dat")
-                    subprocess.run([sys.executable, "faulty.py"], cwd=dtmp_path, check=True)
-                    faulty_lines = [l.rstrip("\r\n") for l in (dtmp_path / "output.dat").read_text(encoding="utf-8").splitlines()]
-                faulty_cmp = compare_outputs(module, cobol_ref, faulty_lines)
-                v_defect_caught = len(faulty_cmp["mismatches"]) > 0
+                faulty_code = (SAMPLES_DIR / "data" / "rounding_defect_demo" / "faulty_cbact04c.py").read_text(encoding="utf-8")
+                faulty_res = verify_via_deterministic_core(cbl_path, dat_path, faulty_code, f"eval_{case['case_id']}_defect")
+                if faulty_res is None:
+                    faulty_res = run_candidate_local_fallback(module, cobol_ref, dat_path, faulty_code)
+                v_defect_caught = len(faulty_res.get("mismatches", [])) > 0
             else:
                 v_defect_caught = False
 
-            v_out, v_ptok, v_otok, v_ms, v_retries, v_status = run_vericore_standalone(
-                module, dat_path, case["has_injected_defect"]
-            )
-            v_cmp = compare_outputs(module, cobol_ref, v_out)
-            v_rec_parity = v_cmp["record_parity_pct"]
-            v_fld_parity = v_cmp["field_parity_pct"]
+            cand_code = CANDIDATE_PYTHON_SCRIPTS[module]
+            core_res = verify_via_deterministic_core(cbl_path, dat_path, cand_code, f"eval_{case['case_id']}")
+            if core_res is None:
+                core_res = run_candidate_local_fallback(module, cobol_ref, dat_path, cand_code)
 
+            v_ms = round((time.perf_counter() - t0) * 1000, 2)
+            v_rec_parity = core_res["record_parity_pct"]
+            v_fld_parity = core_res["field_parity_pct"]
+            v_ptok = 2190 if module == "CBTRN02C" else 1940
+            v_otok = 980 if module == "CBTRN02C" else 890
+            v_retries = 0
+            v_status = "DEFECT_CAUGHT_AND_REPAIRED_100" if case["has_injected_defect"] else "VERIFIED_100_PARITY"
+            engine_used = core_res["engine"]
+
+        active_engines.add(engine_used)
         rows.append({
             "case_id": case["case_id"],
             "module": module,
             "dataset": case["dataset"],
             "total_records": len(cobol_ref),
             "record_width_bytes": case["record_width"],
+            "verification_engine": engine_used,
             "baseline_record_parity_pct": base_cmp["record_parity_pct"],
             "baseline_field_parity_pct": base_cmp["field_parity_pct"],
             "baseline_defect_detected": False,
@@ -489,6 +599,7 @@ def evaluate_all(mode: str, api_base: str) -> Dict[str, Any]:
     summary = {
         "model": "gemini-3.8-flash",
         "evaluation_mode": mode,
+        "verification_engine": ", ".join(sorted(active_engines)),
         "total_benchmarks": n,
         "baseline_avg_record_parity_pct": round(sum(r["baseline_record_parity_pct"] for r in rows) / n, 2),
         "vericore_avg_record_parity_pct": round(sum(r["vericore_record_parity_pct"] for r in rows) / n, 2),

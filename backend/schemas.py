@@ -303,6 +303,7 @@ class JobResponse(ContractModel):
     telemetry: Telemetry | None = None
     layout: LayoutBlock | None = None
     input_layout: LayoutBlock | None = None
+    layout_source: str | None = None
     verification: VerificationBlock | None = None
     reference: RunBlock | None = None
     candidate: RunBlock | None = None

@@ -129,15 +129,18 @@ def _error_response(
     line: int | None = None,
     job_id: str | None = None,
 ) -> JSONResponse:
-    payload: dict[str, Any] = {
-        "error": schemas.ApiError(
-            kind=kind,
-            stage=stage,
-            message=message,
-            detail=detail[:4000],
-            line=line,
-        ).model_dump(mode="json")
-    }
+    payload: dict[str, Any] = {}
+    error = schemas.ApiError(
+        kind=kind,
+        stage=stage,
+        message=message,
+        detail=detail[:4000],
+        line=line,
+    ).model_dump(mode="json")
+    # ``error`` is the frozen envelope; ``errors`` is the flat array the demo
+    # frontend reads (frontend/src/api.js ``readErrors``).
+    payload["error"] = error
+    payload["errors"] = [error]
     if job_id:
         payload["job_id"] = job_id
     return JSONResponse(payload, status_code=status_code)
@@ -266,6 +269,7 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
             if input_layout_json
             else None
         ),
+        layout_source=report.get("layout_source"),
         verification=verification,
         reference=(
             schemas.RunBlock.model_validate(report["reference"])
@@ -568,8 +572,9 @@ def modernize(
     data_file: UploadFile | None = File(None),
     sample_id: str | None = Form(None),
 ):
-    # Accept every multipart spelling in play: frontend/api.js sends
-    # ``cobol_file`` + ``dat_file``, backend/evaluate.py sends ``data_file``.
+    # Accept every multipart spelling used by the team: the backend's own
+    # ``cbl``/``dat``, the UI's ``cobol_file``/``dat_file``, and the
+    # evaluator's ``cobol_file``/``data_file``.
     cbl = cbl or cobol_file
     dat = dat or dat_file or data_file
     try:
