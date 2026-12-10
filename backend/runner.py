@@ -74,49 +74,137 @@ class RunResult:
 # --------------------------------------------------------------------------- #
 
 
+def _cobc_binary(prefix: Path) -> Path | None:
+    for rel in ("usr/bin/cobc", "bin/cobc.exe", "bin/cobc"):
+        candidate = prefix / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _local_prefix() -> Path | None:
-    prefix = Path(os.environ.get("VERICORE_GNucOBOL_PREFIX", Path.home() / ".local" / "gnucobol"))
-    binary = prefix / "usr" / "bin" / "cobc"
-    return prefix if binary.is_file() else None
+    """Locate a self-contained GnuCOBOL prefix.
+
+    Checks ``VERICORE_GNucOBOL_PREFIX`` first, then the no-root Linux install,
+    then the common MSYS2/UCRT64 locations used on Windows.
+    """
+    explicit = os.environ.get("VERICORE_GNucOBOL_PREFIX")
+    if explicit:
+        prefix = Path(explicit)
+        return prefix if _cobc_binary(prefix) is not None else None
+
+    candidates = [Path.home() / ".local" / "gnucobol"]
+    if os.name == "nt":
+        candidates += [Path(r"C:\msys64\ucrt64"), Path(r"C:\msys64\mingw64")]
+    for prefix in candidates:
+        if _cobc_binary(prefix) is not None:
+            return prefix
+    return None
 
 
 def _cobc_invocation() -> tuple[str, list[str], dict[str, str]]:
-    """Return ``(cobc_path, extra_args, extra_env)``."""
-    override = os.environ.get("VERICORE_COBC")
-    extra_env: dict[str, str] = {}
-    extra_args: list[str] = []
+    """Return ``(cobc_path, extra_args, extra_env)``.
 
+    ``extra_env`` always carries the GnuCOBOL runtime directories so the
+    compiled program can find its config/copybooks on every platform, including
+    Windows/MSYS2 and the no-root Linux install.
+    """
+    override = os.environ.get("VERICORE_COBC")
     prefix = _local_prefix()
-    if prefix is not None:
-        lib = prefix / "usr" / "lib" / "x86_64-linux-gnu"
-        extra_env["LD_LIBRARY_PATH"] = str(lib)
-        extra_env["COB_CONFIG_DIR"] = str(prefix / "usr" / "share" / "gnucobol" / "config")
-        extra_env["COB_COPY_DIR"] = str(prefix / "usr" / "share" / "gnucobol" / "copy")
-        extra_args = [
-            f"-I{prefix / 'usr' / 'include'}",
-            f"-I{prefix / 'usr' / 'include' / 'x86_64-linux-gnu'}",
-            f"-L{lib}",
-        ]
-        cobc = override or str(prefix / "usr" / "bin" / "cobc")
+
+    if override:
+        cobc = override
+    elif prefix is not None:
+        cobc = str(_cobc_binary(prefix))
     else:
-        cobc = override or shutil.which("cobc") or "cobc"
+        cobc = shutil.which("cobc") or "cobc"
 
     if not Path(cobc).exists() and shutil.which(cobc) is None:
         raise RunnerError(
             "GnuCOBOL 'cobc' not found. Run scripts/setup_gnucobol_local.sh "
             "or install gnucobol, then set VERICORE_COBC if it is non-standard."
         )
+
+    resolved = Path(cobc) if Path(cobc).exists() else Path(shutil.which(cobc))
+    # cobc lives in <root>/bin, so <root> holds include/, lib/ and share/.
+    root = resolved.parent.parent
+    extra_args: list[str] = []
+    extra_env: dict[str, str] = {}
+
+    # Skip the standard /usr prefix: the system toolchain already finds these.
+    if root not in (Path("/"), Path("/usr"), Path("/usr/local")):
+        for include in (root / "include", root / "include" / "x86_64-linux-gnu"):
+            if include.is_dir():
+                extra_args.append(f"-I{include}")
+        lib = root / "lib" / "x86_64-linux-gnu"
+        if not lib.is_dir():
+            lib = root / "lib"
+        if lib.is_dir():
+            extra_args.append(f"-L{lib}")
+            if os.name != "nt":
+                extra_env["LD_LIBRARY_PATH"] = str(lib)
+
+    share = root / "share" / "gnucobol"
+    config = (
+        os.environ.get("VERICORE_COB_CONFIG_DIR")
+        or os.environ.get("COB_CONFIG_DIR")
+    )
+    copy_dir = (
+        os.environ.get("VERICORE_COB_COPY_DIR")
+        or os.environ.get("COB_COPY_DIR")
+    )
+    if not config and (share / "config").is_dir():
+        config = str(share / "config")
+    if not copy_dir and (share / "copy").is_dir():
+        copy_dir = str(share / "copy")
+
+    if os.name == "nt":
+        # cobc may come from PATH (MSYS2 shell); use the UCRT64 runtime dirs.
+        ucrt = Path(r"C:\msys64\ucrt64\share\gnucobol")
+        if not config and (ucrt / "config").is_dir():
+            config = str(ucrt / "config")
+        if not copy_dir and (ucrt / "copy").is_dir():
+            copy_dir = str(ucrt / "copy")
+
+    if config:
+        extra_env["COB_CONFIG_DIR"] = config
+    if copy_dir:
+        extra_env["COB_COPY_DIR"] = copy_dir
     return cobc, extra_args, extra_env
 
 
+_ENV_PASSTHROUGH = {
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+}
+
+
 def _sandbox_env(ws: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
-    env = {
-        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", "/tmp"),
-        "LANG": "C.UTF-8",
-        "LC_ALL": "C.UTF-8",
-        "TMPDIR": str(ws),
-    }
+    env = {key: value for key, value in os.environ.items() if key in _ENV_PASSTHROUGH}
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.setdefault("HOME", os.environ.get("USERPROFILE", "/tmp"))
+    env["LANG"] = "C.UTF-8"
+    env["LC_ALL"] = "C.UTF-8"
+    # Fixed-length LINE SEQUENTIAL records (GnuCOBOL 3.2+) keep trailing spaces,
+    # so reference and candidate outputs can be compared byte-for-byte.
+    env["COB_LS_FIXED"] = os.environ.get(
+        "VERICORE_COB_LS_FIXED", os.environ.get("COB_LS_FIXED", "1")
+    )
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["TMPDIR"] = str(ws)
+    env["TEMP"] = str(ws)
+    env["TMP"] = str(ws)
     if extra:
         env.update(extra)
     return env
@@ -156,7 +244,9 @@ def _execute(
 ) -> tuple[int | None, str, str, bool, int]:
     """Run ``cmd``; return ``(exit_code, stdout, stderr, timed_out, duration_ms)``."""
     start = time.monotonic()
-    preexec = (lambda: _rlimits(max(1, int(timeout_s) + 1))) if apply_limits else None
+    preexec = None
+    if apply_limits and os.name != "nt":
+        preexec = lambda: _rlimits(max(1, int(timeout_s) + 1))  # noqa: E731
     try:
         proc = subprocess.Popen(
             cmd,
@@ -177,9 +267,12 @@ def _execute(
         stdout, stderr = proc.communicate(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         timed_out = True
-        try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
+        if hasattr(os, "killpg"):
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+        else:  # pragma: no cover - Windows has no process groups here
             proc.kill()
         stdout, stderr = proc.communicate()
 

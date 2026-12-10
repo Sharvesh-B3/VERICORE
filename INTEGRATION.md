@@ -46,9 +46,11 @@ result = pipeline.verify_job(job_id, cobol_path, dat_path, edited_python_code)
 `run_reference` is cached per job (keyed by the `.dat` SHA-256), so `/reverify`
 never recompiles or re-runs COBOL — only the Python candidate and the comparator.
 
-Both layouts are parsed automatically: `layout` is the **output** record used for
-diffs, `input_layout` is the record read from `.dat` (used only for width
+Both layouts are parsed automatically: `layout` is the record used for diff
+mapping, `input_layout` is the record read from `.dat` (used only for width
 validation). When a program has one record layout they are identical.
+`layout_source` is `"output"` normally, or `"input_fallback"` when the output FD
+is a single `PIC X(n)` blob mirroring the input record (CardDemo convention).
 
 ### Status → HTTP mapping
 
@@ -70,6 +72,22 @@ Each failure entry already matches the shared error shape:
 { "kind": "...", "stage": "...", "message": "...", "detail": "...", "line": null }
 ```
 
+### Runtime environment (Linux and Windows)
+
+`runner` builds a sandboxed environment for both the compiler and the executed
+programs. Defaults:
+
+- `COB_LS_FIXED=1` — fixed-length `LINE SEQUENTIAL` records, so trailing spaces
+  survive and reference/candidate outputs compare byte-for-byte. Override with
+  `VERICORE_COB_LS_FIXED`.
+- `COB_CONFIG_DIR` / `COB_COPY_DIR` — detected from the `cobc` install prefix
+  (no-root Linux install or `C:\msys64\ucrt64`). Override with
+  `VERICORE_COB_CONFIG_DIR` / `VERICORE_COB_COPY_DIR`.
+- `VERICORE_COBC` — explicit path to `cobc` when it is not on `PATH` or in a
+  standard prefix.
+- On Windows the sandbox passes `SYSTEMROOT`, `TEMP`, `USERPROFILE`, etc.
+  through and skips POSIX rlimits/process groups.
+
 ---
 
 ## 2. Roshni — UI bindings
@@ -81,6 +99,8 @@ From `result["layout"]`:
   `pic`, `usage`, `is_group`, `flags`).
 - `tree` — nested nodes via `children` for the split-pane viewer.
 - `record_width` — used to render the fixed-width record ruler.
+- `layout_source` — `"output"`, or `"input_fallback"` when a `PIC X(n)` output
+  blob is mapped through the input record so diffs still carry field names.
 
 From `result["verification"]`:
 

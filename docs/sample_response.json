@@ -251,6 +251,7 @@
       ]
     }
   },
+  "layout_source": "output",
   "verification": {
     "status": "BYTE_DRIFT",
     "record_parity_pct": 66.67,

@@ -14,8 +14,8 @@ acceptance criteria that must pass before moving on.
 ---
 
 **Progress:** Phases 0–3 ✅ · Phase 4 ◑ (deterministic side done, REST/UI pending) ·
-Phases 5–6 ✅
-**Tests:** 39 passing · **Branch:** `dev_sharvesh` · **Tag:** `v2-demo`
+Phases 5–6 ✅ · Real CardDemo samples integrated ✅
+**Tests:** 51 passing · **Branch:** `sharvesh` (integration branch: `dev`) · **Tag:** `v2-demo`
 
 ---
 
@@ -207,20 +207,26 @@ other files landing.
 ## Phase 5 — Rounding-Defect Demo & Hardening
 
 **Goal:** The money shot — detect an injected 1-cent drift and prove recovery.
-**Status:** ✅ DONE (see commit `feat(phase-5)`) using a self-contained stand-in
-(`examples/rounding/`) since Vikas's CBACT04C is not in the repo yet. Swapping in
-his corpus later requires no code change.
+**Status:** ✅ DONE (see commit `feat(phase-5)`). The original stand-in
+(`examples/rounding/`) is retained, and the real CardDemo `samples/CBACT04C.cbl`
+now passes end-to-end as well (`tests/test_samples.py`).
 
 ### Tasks
-- [x] Take Vikas's CBACT04C + injected rounding-defect corpus — **stand-in built**
-      (`examples/rounding/INTEREST.cbl`, half-up `COMPUTE ... ROUNDED`)
+- [x] Take Vikas's CBACT04C + injected rounding-defect corpus — **real sample
+      integrated** (`samples/CBACT04C.cbl` + `samples/data/rounding_defect_demo/`),
+      plus the offline stand-in (`examples/rounding/`)
 - [x] Confirm verifier reports the exact record, byte range and field
-      (`Record #1, bytes 19-27 (OUT-INT): expected 61.73 got 61.72`)
+      (`Record #1, bytes 32-40 (ACCT-CALC-INT): expected 0.03 got 0.02`)
 - [x] Patch the Python in-browser → `Re-Run & Re-Verify` → 100% parity
       — proven at pipeline level (`ROUND_HALF_EVEN` → `ROUND_HALF_UP`, ref cached)
 - [x] Harden: empty `.dat`, oversized `.dat`, missing output, malformed `.cbl`
 - [x] Performance sanity: 1000 records verified in ~0.25 s
 - [x] Write short module-level docstrings for handoff
+- [x] `PIC X(n)` output records (CardDemo) map diffs through the input layout
+      (`layout_source: "input_fallback"`)
+- [x] Cross-check Vikas's shipped `*_expected_output.dat` goldens
+      (`COB_LS_FIXED=1`, LF, full-width) against a live reference run —
+      byte-identical for all five datasets
 
 ### Deliverables
 - `examples/rounding/` (CBL + corpus + defective/fixed candidates + README)
@@ -269,6 +275,10 @@ clean `/tmp`; generated samples are byte-for-byte reproducible.
   flagged `UNSUPPORTED_USAGE` rather than guessed.
 - **Output discovery** expects `output.dat`, or a single other `*.dat` in the
   working directory.
+- **`PIC X(n)` output records** (CardDemo) carry no field structure; when the
+  input record has the same width the pipeline maps diffs through the input
+  layout (`layout_source: "input_fallback"`). If the output layout genuinely
+  differs from the input, only whole-record diffs are possible.
 - **Backend stack** (Aditya): Python 3.14 FastAPI/Pydantic wheel support still
   unverified; pin 3.12 if needed.
 
@@ -279,7 +289,8 @@ backend/layout_parser.py   DATA DIVISION -> byte offsets
 backend/runner.py          isolated COBOL + Python execution
 backend/verifier.py        zero-AI byte comparator
 backend/pipeline.py        integration seam (layout -> run -> diff)
-tests/                     39 tests across parser/runner/verifier/pipeline
+tests/                     51 tests across parser/runner/verifier/pipeline/samples
+samples/                   Vikas's CardDemo CBTRN02C / CBACT04C + corpora
 examples/rounding/         self-contained rounding-defect demo
 scripts/                   local GnuCOBOL install, demos, sample generator
 CONTRACT.md                frozen JSON contract + failure taxonomy

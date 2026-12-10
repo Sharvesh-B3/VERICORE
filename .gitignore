@@ -14,3 +14,9 @@ backend/data/
 *.db-shm
 # Defensive: per-job sandboxes if VERICORE_TMP is ever unset.
 /vericore_*/
+
+# build / runtime junk
+*.zip
+*.exe
+*.sqlite
+node_modules/

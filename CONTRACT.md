@@ -23,6 +23,14 @@ what the verifier maps diffs against. The pipeline also returns `input_layout`
 (the record read from the `.dat`), used only to validate input width; it is
 identical to `layout` when a program has a single record layout.
 
+`layout_source` says which record actually supplied `layout`:
+
+- `"output"` — the output FD record (normal case).
+- `"input_fallback"` — CardDemo-style programs declare the output FD as a single
+  `PIC X(n)` blob and `MOVE` the input record into it. When input and output
+  widths match, the pipeline maps diffs through the structured input layout so
+  field names are preserved.
+
 ```json
 {
   "record_name": "TRAN-RECORD",
