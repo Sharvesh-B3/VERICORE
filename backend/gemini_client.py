@@ -704,8 +704,9 @@ def main() -> None:
     for raw in Path("input.dat").read_bytes().split(b"\\n"):
         if not raw:
             continue
-        rows.append(raw.decode("ascii", errors="replace")[:WIDTH].ljust(WIDTH))
-    Path("output.dat").write_bytes(("\\n".join(rows) + "\\n").encode("ascii"))
+        # latin-1 is byte-transparent: COMP-3 payloads survive the round trip.
+        rows.append(raw.rstrip(b"\\r").decode("latin-1")[:WIDTH].ljust(WIDTH))
+    Path("output.dat").write_bytes(("\\n".join(rows) + "\\n").encode("latin-1", errors="replace"))
 
 
 main()

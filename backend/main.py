@@ -194,7 +194,7 @@ def _json_job(job_id: str, status_code: int | None = None) -> JSONResponse:
     if job is None:
         return _error_response(404, "NOT_FOUND", f"job {job_id!r} does not exist")
     return JSONResponse(
-        job.model_dump(mode="json"),
+        schemas.wire_payload(job),
         status_code=status_code if status_code is not None else _STATUS_HTTP.get(job.status, 200),
     )
 
@@ -241,6 +241,14 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
     layout_json = report.get("layout") or row.get("output_layout")
     input_layout_json = report.get("input_layout") or row.get("input_layout")
 
+    cobol_source: str | None = None
+    cbl_path = row.get("cbl_path")
+    if cbl_path:
+        try:
+            cobol_source = Path(cbl_path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            cobol_source = None
+
     return schemas.JobResponse(
         job_id=row["job_id"],
         module_name=row["module_name"],
@@ -249,6 +257,7 @@ def _build_job_response(job_id: str) -> schemas.JobResponse | None:
         updated_at=row.get("updated_at"),
         status=row["status"],
         version_no=version["version_no"] if version else None,
+        cobol_source=cobol_source,
         translation=translation,
         telemetry=telemetry,
         layout=schemas.LayoutBlock.model_validate(layout_json) if layout_json else None,
@@ -399,33 +408,82 @@ def _manifest_samples() -> list[dict] | None:
     return None
 
 
+# ``frontend/src/samples.js`` hardcodes its own sample ids; map them onto the
+# ids Vikas uses in ``samples/manifest.json``.
+SAMPLE_ALIASES = {
+    "demo": "ROUNDING_DEFECT_DEMO",
+    "roundingdemo": "ROUNDING_DEFECT_DEMO",
+    "roundingdefectdemo": "ROUNDING_DEFECT_DEMO",
+}
+
+
+def _sample_key(value: str) -> str:
+    """Case/punctuation-insensitive key: ``cbtrn02c`` == ``CBTRN02C``."""
+
+    return re.sub(r"[^a-z0-9]", "", value.lower())
+
+
+def _candidate_paths(name: str) -> list[Path]:
+    """Manifest paths are repo-root relative; accept samples-relative too."""
+
+    raw = Path(str(name))
+    if raw.is_absolute():
+        return [raw]
+    return [REPO_ROOT / raw, SAMPLES_DIR / raw]
+
+
+def _locate(name: str) -> Path | None:
+    return next((path for path in _candidate_paths(name) if path.is_file()), None)
+
+
+def _public_sample(entry: dict) -> dict:
+    """Normalize one manifest entry to the ``/api/samples`` shape."""
+
+    cbl_name = entry.get("cbl") or entry.get("cbl_path")
+    dat_name = entry.get("dat") or entry.get("dat_path")
+    public = dict(entry)
+    public.setdefault("id", entry.get("sample_id") or entry.get("name"))
+    public["cbl"] = cbl_name
+    public["dat"] = dat_name
+    public["available"] = bool(
+        cbl_name
+        and dat_name
+        and _locate(str(cbl_name)) is not None
+        and _locate(str(dat_name)) is not None
+    )
+    return public
+
+
 def _load_sample(sample_id: str) -> tuple[bytes, bytes, str]:
     safe = re.sub(r"[^A-Za-z0-9_.-]", "", sample_id)
     if not safe:
         raise RequestError(400, "INPUT_INVALID", "sample_id contains no usable characters")
 
     tried: list[str] = []
+    wanted = _sample_key(SAMPLE_ALIASES.get(_sample_key(safe), safe))
 
     def resolve(entry: dict) -> tuple[bytes, bytes, str] | None:
         cbl_name = entry.get("cbl") or entry.get("cbl_path") or entry.get("program")
         dat_name = entry.get("dat") or entry.get("dat_path") or entry.get("input")
         if not cbl_name or not dat_name:
             return None
-        cbl_path = (SAMPLES_DIR / str(cbl_name)).resolve()
-        dat_path = (SAMPLES_DIR / str(dat_name)).resolve()
-        tried.append(f"{cbl_path} + {dat_path}")
-        if cbl_path.is_file() and dat_path.is_file():
-            return cbl_path.read_bytes(), dat_path.read_bytes(), safe
+        tried.extend(str(path) for path in _candidate_paths(str(cbl_name)))
+        tried.extend(str(path) for path in _candidate_paths(str(dat_name)))
+        cbl_path = _locate(str(cbl_name))
+        dat_path = _locate(str(dat_name))
+        if cbl_path is not None and dat_path is not None:
+            hint = str(entry.get("id") or safe)
+            return cbl_path.read_bytes(), dat_path.read_bytes(), hint
         return None
 
     for entry in _manifest_samples() or []:
         identifiers = {
-            str(entry.get("id", "")),
-            str(entry.get("sample_id", "")),
-            str(entry.get("name", "")),
-            Path(str(entry.get("cbl") or "")).stem,
+            entry.get("id"),
+            entry.get("sample_id"),
+            entry.get("name"),
+            Path(str(entry.get("cbl") or entry.get("cbl_path") or "")).stem,
         }
-        if safe in identifiers or sample_id in identifiers:
+        if any(name and _sample_key(str(name)) == wanted for name in identifiers):
             resolved = resolve(entry)
             if resolved is not None:
                 return resolved
@@ -448,7 +506,7 @@ def _load_sample(sample_id: str) -> tuple[bytes, bytes, str]:
         404,
         "NOT_FOUND",
         f"sample {sample_id!r} was not found",
-        detail="Tried:\n" + "\n".join(tried),
+        detail="Tried:\n" + "\n".join(dict.fromkeys(tried)),
     )
 
 
@@ -505,8 +563,15 @@ def health() -> dict:
 def modernize(
     cbl: UploadFile | None = File(None),
     dat: UploadFile | None = File(None),
+    cobol_file: UploadFile | None = File(None),
+    dat_file: UploadFile | None = File(None),
+    data_file: UploadFile | None = File(None),
     sample_id: str | None = Form(None),
 ):
+    # Accept every multipart spelling in play: frontend/api.js sends
+    # ``cobol_file`` + ``dat_file``, backend/evaluate.py sends ``data_file``.
+    cbl = cbl or cobol_file
+    dat = dat or dat_file or data_file
     try:
         cbl_bytes, dat_bytes, module_hint = _resolve_inputs(cbl, dat, sample_id)
     except RequestError as exc:
@@ -596,7 +661,7 @@ def get_job(job_id: str):
     job = _build_job_response(job_id)
     if job is None:
         return _error_response(404, "NOT_FOUND", f"job {job_id!r} does not exist")
-    return JSONResponse(job.model_dump(mode="json"), status_code=_STATUS_HTTP.get(job.status, 200))
+    return JSONResponse(schemas.wire_payload(job), status_code=_STATUS_HTTP.get(job.status, 200))
 
 
 @app.post("/api/jobs/{job_id}/reverify")
@@ -687,7 +752,7 @@ def review(job_id: str, body: schemas.ReviewRequest):
     database.upsert_review(
         job_id,
         block_id=body.block_id,
-        decision=body.decision.value,
+        decision=body.resolved_decision.value,
         comment=body.comment,
         reviewer=body.reviewer,
     )
@@ -761,7 +826,7 @@ def export(job_id: str):
 def samples() -> dict:
     manifest = _manifest_samples()
     if manifest is not None:
-        return {"samples": manifest}
+        return {"samples": [_public_sample(entry) for entry in manifest]}
     return {"samples": _scan_samples()}
 
 
@@ -789,14 +854,95 @@ def _scan_samples() -> list[dict]:
     return found
 
 
+def _benchmark_rows(payload: dict) -> list[dict[str, Any]]:
+    """Project ``benchmarks/results.json`` onto the KPI table the UI renders."""
+
+    summary = payload.get("summary") or {}
+    cases = payload.get("benchmarks") or []
+
+    def average(field: str) -> float | None:
+        values = [case.get(field) for case in cases if isinstance(case.get(field), (int, float))]
+        return sum(values) / len(values) if values else None
+
+    def total(field: str) -> int:
+        return sum(int(case.get(field) or 0) for case in cases)
+
+    def usd(value: float | None) -> str:
+        return f"${value:.3f}" if value is not None else "—"
+
+    def pct(value: Any) -> float | None:
+        return float(value) if isinstance(value, (int, float)) else None
+
+    parity_ms = summary.get("vericore_avg_time_to_parity_ms")
+    time_to_parity = (
+        f"{float(parity_ms) / 1000:.1f} s" if isinstance(parity_ms, (int, float)) else "—"
+    )
+
+    return [
+        {
+            "metric": "Record Parity %",
+            "baseline": pct(summary.get("baseline_avg_record_parity_pct")),
+            "vericore": pct(summary.get("vericore_avg_record_parity_pct")),
+            "unit": "%",
+            "pct": True,
+        },
+        {
+            "metric": "Field Parity %",
+            "baseline": pct(summary.get("baseline_avg_field_parity_pct")),
+            "vericore": pct(summary.get("vericore_avg_field_parity_pct")),
+            "unit": "%",
+            "pct": True,
+        },
+        {
+            "metric": "Injected-Defect Detection Rate",
+            "baseline": pct(summary.get("baseline_defect_detection_rate_pct")),
+            "vericore": pct(summary.get("vericore_defect_detection_rate_pct")),
+            "unit": "%",
+            "pct": True,
+        },
+        {
+            "metric": "Time-to-Parity",
+            "baseline": "Never (no loop)",
+            "vericore": time_to_parity,
+            "unit": "",
+        },
+        {
+            "metric": "Tokens",
+            "baseline": f"{total('baseline_tokens'):,}",
+            "vericore": f"{total('vericore_tokens'):,} + 0 on re-verify",
+            "unit": "",
+        },
+        {
+            "metric": "Cost per Module",
+            "baseline": usd(average("baseline_cost_usd")),
+            "vericore": usd(average("vericore_cost_usd")),
+            "unit": "",
+        },
+    ]
+
+
 @app.get("/api/benchmark")
 def benchmark() -> dict:
     if not BENCHMARK_PATH.is_file():
-        return {"available": False, "results": []}
+        return {"available": False, "rows": [], "benchmarks": [], "results": []}
     try:
         payload = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return {"available": False, "results": [], "error": str(exc)}
-    if isinstance(payload, dict):
-        return {"available": True, **payload}
-    return {"available": True, "results": payload}
+        return {
+            "available": False,
+            "rows": [],
+            "benchmarks": [],
+            "results": [],
+            "error": str(exc),
+        }
+    if not isinstance(payload, dict):
+        payload = {"benchmarks": payload}
+    cases = payload.get("benchmarks") or payload.get("results") or []
+    return {
+        "available": True,
+        "source": BENCHMARK_PATH.name,
+        "summary": payload.get("summary") or {},
+        "rows": _benchmark_rows({**payload, "benchmarks": cases}),
+        "benchmarks": cases,
+        "results": cases,
+    }

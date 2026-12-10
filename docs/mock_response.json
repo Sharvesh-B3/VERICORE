@@ -6,95 +6,7 @@
   "updated_at": "2026-12-07T09:02:13Z",
   "status": "OK",
   "version_no": 1,
-  "translation": {
-    "python_code": "\"\"\"MINIMAL - pass-through COBOL batch program modernized to Python.\"\"\"\n\nfrom decimal import Decimal\nfrom pathlib import Path\n\nINPUT_WIDTH = 20\nOUTPUT_WIDTH = 20\n\n\ndef parse_record(raw: bytes) -> dict[str, str]:\n    text = raw.decode(\"ascii\").ljust(INPUT_WIDTH)\n    return {\n        \"id\": text[0:3],\n        \"amount\": text[3:10],\n        \"name\": text[10:20],\n    }\n\n\ndef format_amount(digits: str) -> str:\n    amount = Decimal(digits[:5] + \".\" + digits[5:])\n    cents = int(amount.scaleb(2).to_integral_value())\n    return f\"{cents:07d}\"\n\n\ndef format_record(record: dict[str, str]) -> str:\n    out_id = record[\"id\"].rjust(3)[:3]\n    out_amount = format_amount(record[\"amount\"])\n    out_name = record[\"name\"].ljust(10)[:10]\n    return out_id + out_amount + out_name\n\n\ndef main() -> None:\n    rows: list[str] = []\n    for raw in Path(\"input.dat\").read_bytes().split(b\"\\n\"):\n        if not raw:\n            continue\n        rows.append(format_record(parse_record(raw)))\n    Path(\"output.dat\").write_bytes((\"\\n\".join(rows) + \"\\n\").encode(\"ascii\"))\n\n\nif __name__ == \"__main__\":\n    main()\n",
-    "traceability_map": [
-      {
-        "block_id": "P100-READ-LOOP",
-        "paragraph": "PROCEDURE DIVISION (PERFORM UNTIL)",
-        "cobol_start_line": 29,
-        "cobol_end_line": 39,
-        "python_start_line": 32,
-        "python_end_line": 37,
-        "business_rule": "Open input.dat and output.dat, then read one fixed-width record at a time until the AT END branch sets WS-EOF to Y.",
-        "risk_flags": [
-          "UNTESTED_BRANCH"
-        ],
-        "output_fields": [],
-        "requires_signoff": true
-      },
-      {
-        "block_id": "P200-COPY-FIELDS",
-        "paragraph": "PROCEDURE DIVISION (MOVE)",
-        "cobol_start_line": 34,
-        "cobol_end_line": 36,
-        "python_start_line": 10,
-        "python_end_line": 29,
-        "business_rule": "Copy IN-ID, IN-AMT and IN-NAME into the OUT-REC fields; the 9(05)V99 amount has an implied decimal and is never rounded.",
-        "risk_flags": [],
-        "output_fields": [
-          "OUT-ID",
-          "OUT-AMT",
-          "OUT-NAME"
-        ],
-        "requires_signoff": false
-      },
-      {
-        "block_id": "P300-WRITE-RECORD",
-        "paragraph": "PROCEDURE DIVISION (WRITE)",
-        "cobol_start_line": 37,
-        "cobol_end_line": 37,
-        "python_start_line": 38,
-        "python_end_line": 38,
-        "business_rule": "Write each translated record as one newline-terminated 20-byte line, right-padded with spaces.",
-        "risk_flags": [],
-        "output_fields": [
-          "OUT-ID",
-          "OUT-AMT",
-          "OUT-NAME"
-        ],
-        "requires_signoff": false
-      }
-    ],
-    "edge_case_inputs": [
-      {
-        "case_id": "blank_record",
-        "description": "20 ASCII spaces: every field is blank.",
-        "record_hex": "2020202020202020202020202020202020202020",
-        "expected_behavior": "OUT-ID and OUT-AMT decode as zero-filled blanks and OUT-NAME stays blank; the record is still written at 20 bytes."
-      },
-      {
-        "case_id": "zero_values",
-        "description": "Every byte is '0' (amount 00000.00).",
-        "record_hex": "3030303030303030303030303030303030303030",
-        "expected_behavior": "Amount 00000.00 round-trips unchanged; no divide-by-zero or rounding drift."
-      },
-      {
-        "case_id": "max_values",
-        "description": "Every byte is '9', exercising maximum field widths.",
-        "record_hex": "3939393939393939393939393939393939393939",
-        "expected_behavior": "Amount 99999.99 stays 7 digits with no overflow; name is 10 nines."
-      },
-      {
-        "case_id": "half_cent_tie",
-        "description": "Amount 12345.50 with a .50 tie.",
-        "record_hex": "3030313132333435353048414C462D43454E5420",
-        "expected_behavior": "The source has no ROUNDED clause, so 12345.50 must pass through unchanged; any HALF_UP adjustment would be a defect."
-      }
-    ],
-    "unverified_assumptions": [
-      {
-        "statement": "The EOF path is only observed with the bundled three-record fixture; an empty input.dat was not part of the reference dataset.",
-        "severity": "LOW",
-        "cobol_lines": []
-      },
-      {
-        "statement": "IN-AMT is unsigned DISPLAY; overpunch/edited signs are not handled because the FD declares PIC 9(05)V99.",
-        "severity": "LOW",
-        "cobol_lines": []
-      }
-    ]
-  },
+  "cobol_source": null,
   "telemetry": {
     "model": "gemini-3.8-flash",
     "latency_ms": 9184,
@@ -103,7 +15,10 @@
     "total_tokens": 8118,
     "retry_count": 0,
     "cache_hit": false,
-    "prompt_version": "v1"
+    "prompt_version": "v1",
+    "tokens_in": 6241,
+    "tokens_out": 1877,
+    "tokens": 8118
   },
   "layout": {
     "record_name": "OUT-REC",
@@ -416,6 +331,106 @@
       "version_no": 1,
       "source": "gemini",
       "created_at": "2026-12-07T09:02:13Z"
+    }
+  ],
+  "python_code": "\"\"\"MINIMAL - pass-through COBOL batch program modernized to Python.\"\"\"\n\nfrom decimal import Decimal\nfrom pathlib import Path\n\nINPUT_WIDTH = 20\nOUTPUT_WIDTH = 20\n\n\ndef parse_record(raw: bytes) -> dict[str, str]:\n    text = raw.decode(\"ascii\").ljust(INPUT_WIDTH)\n    return {\n        \"id\": text[0:3],\n        \"amount\": text[3:10],\n        \"name\": text[10:20],\n    }\n\n\ndef format_amount(digits: str) -> str:\n    amount = Decimal(digits[:5] + \".\" + digits[5:])\n    cents = int(amount.scaleb(2).to_integral_value())\n    return f\"{cents:07d}\"\n\n\ndef format_record(record: dict[str, str]) -> str:\n    out_id = record[\"id\"].rjust(3)[:3]\n    out_amount = format_amount(record[\"amount\"])\n    out_name = record[\"name\"].ljust(10)[:10]\n    return out_id + out_amount + out_name\n\n\ndef main() -> None:\n    rows: list[str] = []\n    for raw in Path(\"input.dat\").read_bytes().split(b\"\\n\"):\n        if not raw:\n            continue\n        rows.append(format_record(parse_record(raw)))\n    Path(\"output.dat\").write_bytes((\"\\n\".join(rows) + \"\\n\").encode(\"ascii\"))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "traceability_map": [
+    {
+      "block_id": "P100-READ-LOOP",
+      "cobol_paragraph": "PROCEDURE DIVISION (PERFORM UNTIL)",
+      "cobol_lines": [
+        29,
+        39
+      ],
+      "python_lines": [
+        32,
+        37
+      ],
+      "business_rule": "Open input.dat and output.dat, then read one fixed-width record at a time until the AT END branch sets WS-EOF to Y.",
+      "risk_flag": "UNTESTED_BRANCH",
+      "risk_flags": [
+        "UNTESTED_BRANCH"
+      ],
+      "fields": [],
+      "output_fields": [],
+      "requires_signoff": true,
+      "review_status": "PENDING"
+    },
+    {
+      "block_id": "P200-COPY-FIELDS",
+      "cobol_paragraph": "PROCEDURE DIVISION (MOVE)",
+      "cobol_lines": [
+        34,
+        36
+      ],
+      "python_lines": [
+        10,
+        29
+      ],
+      "business_rule": "Copy IN-ID, IN-AMT and IN-NAME into the OUT-REC fields; the 9(05)V99 amount has an implied decimal and is never rounded.",
+      "risk_flag": "NONE",
+      "risk_flags": [],
+      "fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "output_fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "requires_signoff": false,
+      "review_status": "PENDING"
+    },
+    {
+      "block_id": "P300-WRITE-RECORD",
+      "cobol_paragraph": "PROCEDURE DIVISION (WRITE)",
+      "cobol_lines": [
+        37,
+        37
+      ],
+      "python_lines": [
+        38,
+        38
+      ],
+      "business_rule": "Write each translated record as one newline-terminated 20-byte line, right-padded with spaces.",
+      "risk_flag": "NONE",
+      "risk_flags": [],
+      "fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "output_fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "requires_signoff": false,
+      "review_status": "PENDING"
+    }
+  ],
+  "untested_branches": [
+    {
+      "cobol_paragraph": "PROCEDURE DIVISION (PERFORM UNTIL)",
+      "cobol_lines": [
+        29,
+        39
+      ],
+      "reason": "Open input.dat and output.dat, then read one fixed-width record at a time until the AT END branch sets WS-EOF to Y."
+    },
+    {
+      "cobol_paragraph": "UNVERIFIED-ASSUMPTION",
+      "cobol_lines": null,
+      "reason": "The EOF path is only observed with the bundled three-record fixture; an empty input.dat was not part of the reference dataset.",
+      "severity": "LOW"
+    },
+    {
+      "cobol_paragraph": "UNVERIFIED-ASSUMPTION",
+      "cobol_lines": null,
+      "reason": "IN-AMT is unsigned DISPLAY; overpunch/edited signs are not handled because the FD declares PIC 9(05)V99.",
+      "severity": "LOW"
     }
   ]
 }

@@ -1,0 +1,176 @@
+"""Person 1 REST-contract tests.
+
+These pin the adapter layer that the demo frontend depends on:
+
+* ``sample_id`` resolution (manifest ids, frontend ids, aliases),
+* the flat ``/api/modernize`` wire shape,
+* the review body spelling used by ``frontend/src/api.js``,
+* the ``/api/benchmark`` KPI projection.
+
+They are deliberately pure-function tests: ``starlette.testclient`` needs
+``httpx``, which the demo venv does not install.
+"""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from backend import main, schemas
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SAMPLES = REPO_ROOT / "samples"
+HAS_MANIFEST = (SAMPLES / "manifest.json").is_file()
+
+
+@unittest.skipUnless(HAS_MANIFEST, "samples/manifest.json not present")
+class SampleResolutionTests(unittest.TestCase):
+    def test_manifest_ids_and_frontend_aliases_resolve(self) -> None:
+        for sample_id in (
+            "CBTRN02C",
+            "cbtrn02c",
+            "CBACT04C",
+            "cbact04c",
+            "ROUNDING_DEFECT_DEMO",
+            "demo",
+        ):
+            with self.subTest(sample_id=sample_id):
+                cbl, dat, hint = main._load_sample(sample_id)
+                self.assertTrue(cbl)
+                self.assertTrue(dat)
+                self.assertTrue(hint)
+
+    def test_unknown_sample_reports_every_path_it_tried(self) -> None:
+        with self.assertRaises(main.RequestError) as ctx:
+            main._load_sample("no-such-sample")
+        self.assertEqual(ctx.exception.status_code, 404)
+        self.assertIn("Tried:", ctx.exception.detail)
+
+    def test_manifest_entries_are_available(self) -> None:
+        samples = main.samples()["samples"]
+        self.assertTrue(samples)
+        for entry in samples:
+            with self.subTest(entry=entry.get("id")):
+                self.assertIn("cbl", entry)
+                self.assertIn("dat", entry)
+                self.assertTrue(entry["available"])
+
+
+class WirePayloadTests(unittest.TestCase):
+    def _job(self) -> schemas.JobResponse:
+        return schemas.JobResponse(
+            job_id="job_test",
+            module_name="CBACT04C",
+            created_at="2026-01-01T00:00:00Z",
+            status="OK",
+            cobol_source="       IDENTIFICATION DIVISION.\n",
+            translation=schemas.TranslationBlock(
+                python_code="def main():\n    return 0\n",
+                traceability_map=[
+                    schemas.TraceabilityEntry(
+                        block_id="blk_2000",
+                        paragraph="2000-COMPUTE-INTEREST",
+                        cobol_start_line=10,
+                        cobol_end_line=14,
+                        python_start_line=3,
+                        python_end_line=5,
+                        business_rule="Round half up to two decimals",
+                        risk_flags=["ROUNDING_RISK", "UNTESTED_BRANCH"],
+                        output_fields=["ACCT-CALC-INT"],
+                        requires_signoff=True,
+                    )
+                ],
+                unverified_assumptions=[
+                    schemas.UnverifiedAssumption(
+                        statement="BYTE 88 branch never exercised",
+                        severity="LOW",
+                        cobol_lines=[20],
+                    )
+                ],
+            ),
+            telemetry=schemas.Telemetry(
+                model="gemini-3.8-flash", prompt_tokens=10, output_tokens=5
+            ),
+            review=schemas.ReviewState(
+                blocks=[
+                    schemas.ReviewDecision(
+                        block_id="blk_2000",
+                        decision="APPROVED",
+                        decided_at="2026-01-01T00:05:00Z",
+                    )
+                ],
+                pending_block_ids=[],
+                all_resolved=True,
+            ),
+        )
+
+    def test_flat_keys_the_frontend_reads(self) -> None:
+        wire = schemas.wire_payload(self._job())
+        self.assertNotIn("translation", wire)
+        self.assertEqual(wire["python_code"], "def main():\n    return 0\n")
+        self.assertTrue(wire["cobol_source"].startswith("       IDENTIFICATION"))
+        self.assertEqual(wire["status"], "OK")
+        self.assertEqual(wire["verification"], None)
+
+    def test_traceability_block_uses_frontend_names(self) -> None:
+        block = schemas.wire_payload(self._job())["traceability_map"][0]
+        self.assertEqual(block["cobol_paragraph"], "2000-COMPUTE-INTEREST")
+        self.assertEqual(block["cobol_lines"], [10, 14])
+        self.assertEqual(block["python_lines"], [3, 5])
+        self.assertEqual(block["fields"], ["ACCT-CALC-INT"])
+        self.assertEqual(block["risk_flag"], "ROUNDING_RISK")
+        self.assertEqual(block["review_status"], "APPROVED")
+        self.assertTrue(block["requires_signoff"])
+
+    def test_untested_branches_merge_risks_and_assumptions(self) -> None:
+        untested = schemas.wire_payload(self._job())["untested_branches"]
+        self.assertEqual(len(untested), 2)
+        self.assertEqual(untested[0]["cobol_paragraph"], "2000-COMPUTE-INTEREST")
+        self.assertEqual(untested[1]["cobol_paragraph"], "UNVERIFIED-ASSUMPTION")
+        self.assertIn("BYTE 88", untested[1]["reason"])
+
+    def test_telemetry_exposes_token_aliases(self) -> None:
+        telemetry = schemas.wire_payload(self._job())["telemetry"]
+        self.assertEqual(telemetry["tokens"], 15)
+        self.assertEqual(telemetry["tokens_in"], 10)
+        self.assertEqual(telemetry["tokens_out"], 5)
+
+
+class ReviewRequestTests(unittest.TestCase):
+    def test_accepts_frontend_review_status(self) -> None:
+        request = schemas.ReviewRequest.model_validate(
+            {"block_id": "blk_2000", "review_status": "APPROVED"}
+        )
+        self.assertIs(request.resolved_decision, schemas.Decision.APPROVED)
+
+    def test_accepts_contract_decision(self) -> None:
+        request = schemas.ReviewRequest.model_validate(
+            {"block_id": "blk_2000", "decision": "REJECTED"}
+        )
+        self.assertIs(request.resolved_decision, schemas.Decision.REJECTED)
+
+    def test_requires_one_of_the_two_spellings(self) -> None:
+        with self.assertRaises(ValueError):
+            schemas.ReviewRequest.model_validate({"block_id": "blk_2000"})
+
+
+class BenchmarkPayloadTests(unittest.TestCase):
+    def test_rows_match_the_ui_table_shape(self) -> None:
+        payload = main.benchmark()
+        if not payload["available"]:
+            self.skipTest("benchmarks/results.json not present")
+        rows = payload["rows"]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertIn("metric", row)
+            self.assertIn("baseline", row)
+            self.assertIn("vericore", row)
+        pct_rows = [row for row in rows if row.get("pct")]
+        self.assertGreaterEqual(len(pct_rows), 3)
+        for row in pct_rows:
+            self.assertIsInstance(row["baseline"], float)
+            self.assertIsInstance(row["vericore"], float)
+
+
+if __name__ == "__main__":
+    unittest.main()

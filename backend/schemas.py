@@ -18,9 +18,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 
 class ContractModel(BaseModel):
@@ -247,6 +247,23 @@ class Telemetry(ContractModel):
     cache_hit: bool = False
     prompt_version: str = "v1"
 
+    # The frontend header reads ``tokens`` / ``tokens_in`` / ``tokens_out``.
+    # These stay computed so the stored telemetry blob keeps its original keys.
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def tokens_in(self) -> int:
+        return self.prompt_tokens
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def tokens_out(self) -> int:
+        return self.output_tokens
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def tokens(self) -> int:
+        return self.total_tokens or (self.prompt_tokens + self.output_tokens)
+
 
 class ReviewDecision(ContractModel):
     block_id: str
@@ -281,6 +298,7 @@ class JobResponse(ContractModel):
     updated_at: datetime | None = None
     status: str = JobStatus.PENDING.value
     version_no: int | None = None
+    cobol_source: str | None = None
     translation: TranslationBlock | None = None
     telemetry: Telemetry | None = None
     layout: LayoutBlock | None = None
@@ -304,9 +322,25 @@ class ReverifyRequest(BaseModel):
 
 class ReviewRequest(BaseModel):
     block_id: str = Field(min_length=1)
-    decision: Decision
+    decision: Decision | None = None
+    # ``frontend/src/api.js`` posts ``{block_id, review_status}``; accept both.
+    review_status: Decision | None = None
     comment: str | None = None
     reviewer: str = "human"
+
+    @model_validator(mode="after")
+    def _coalesce_decision(self) -> "ReviewRequest":
+        if self.decision is None:
+            if self.review_status is None:
+                raise ValueError("either 'decision' or 'review_status' is required")
+            self.decision = self.review_status
+        return self
+
+    @property
+    def resolved_decision(self) -> Decision:
+        decision = self.decision or self.review_status
+        assert decision is not None  # guaranteed by _coalesce_decision
+        return decision
 
 
 class ReviewResponse(BaseModel):
@@ -375,6 +409,64 @@ def build_review_state(
 
 def python_line_count(python_code: str) -> int:
     return len(python_code.splitlines())
+
+
+def wire_payload(job: JobResponse) -> dict[str, Any]:
+    """Flatten the aggregate into the shape the frontend actually consumes.
+
+    ``frontend/src/sample_response.json`` is flat: ``python_code``,
+    ``traceability_map`` and ``untested_branches`` sit at the top level, and
+    every traceability block carries a singular ``risk_flag`` plus a
+    ``review_status``. The nested ``translation`` block stays internal.
+    """
+
+    translation = job.translation
+    decisions = {block.block_id: block.decision.value for block in job.review.blocks}
+
+    blocks: list[dict[str, Any]] = []
+    untested: list[dict[str, Any]] = []
+    for entry in (translation.traceability_map if translation else []):
+        flags = [flag.value for flag in entry.risk_flags]
+        cobol_lines = [entry.cobol_start_line, entry.cobol_end_line]
+        blocks.append(
+            {
+                "block_id": entry.block_id,
+                "cobol_paragraph": entry.paragraph,
+                "cobol_lines": cobol_lines,
+                "python_lines": [entry.python_start_line, entry.python_end_line],
+                "business_rule": entry.business_rule,
+                "risk_flag": flags[0] if flags else "NONE",
+                "risk_flags": flags,
+                "fields": entry.output_fields,
+                "output_fields": entry.output_fields,
+                "requires_signoff": entry.requires_signoff,
+                "review_status": decisions.get(entry.block_id, "PENDING"),
+            }
+        )
+        if RiskFlag.UNTESTED_BRANCH.value in flags:
+            untested.append(
+                {
+                    "cobol_paragraph": entry.paragraph,
+                    "cobol_lines": cobol_lines,
+                    "reason": entry.business_rule,
+                }
+            )
+
+    for assumption in (translation.unverified_assumptions if translation else []):
+        untested.append(
+            {
+                "cobol_paragraph": "UNVERIFIED-ASSUMPTION",
+                "cobol_lines": assumption.cobol_lines or None,
+                "reason": assumption.statement,
+                "severity": assumption.severity.value,
+            }
+        )
+
+    payload = job.model_dump(mode="json", exclude={"translation"})
+    payload["python_code"] = translation.python_code if translation else None
+    payload["traceability_map"] = blocks
+    payload["untested_branches"] = untested
+    return payload
 
 
 LayoutNode.model_rebuild()
