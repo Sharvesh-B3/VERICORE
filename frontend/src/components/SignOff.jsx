@@ -1,11 +1,33 @@
 import React from 'react';
 import { isFlagged } from './Traceability.jsx';
+import { USE_MOCK_DATA } from '../config.js';
+import { artifactUrl } from '../api.js';
 
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// Live mode downloads the full receipts the verifier wrote, not the truncated
+// copy in the JSON payload. If the sandbox is gone (404), fall back to the
+// client-side receipt so the button still works on stage.
+async function downloadArtifact(jobId, filename, fallback) {
+  try {
+    const res = await fetch(artifactUrl(jobId, filename));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), {
+      href: url,
+      download: `${jobId}_${filename}`,
+    });
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    fallback();
+  }
 }
 
 const csvCell = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
@@ -34,27 +56,27 @@ export default function SignOff({ result, code, reviews = {} }) {
   const label = parts.length ? `Blocked: ${parts.join(' & ').replace(/^./, (c) => c.toUpperCase())}` : '';
   const detail = pending.length ? `${label}. Pending: ${pending.map((b) => b.cobol_paragraph).join(', ')}` : label;
 
-  const exportAll = () => {
+  const exportAll = async () => {
     if (!unlocked || !v) return;
     const base = result.job_id || 'vericore';
-    download(`${base}_verified.py`, code, 'text/x-python');
-    download(
-      `${base}_diff.json`,
-      JSON.stringify(
-        {
-          job_id: base,
-          status: v.status,
-          record_parity_pct: v.record_parity_pct,
-          field_parity_pct: v.field_parity_pct,
-          diff_counts: v.diff_counts,
-          diffs,
-          reviews,
-        },
-        null,
-        2
-      ),
-      'application/json'
-    );
+    const receiptJson = () =>
+      download(
+        `${base}_diff.json`,
+        JSON.stringify(
+          {
+            job_id: base,
+            status: v.status,
+            record_parity_pct: v.record_parity_pct,
+            field_parity_pct: v.field_parity_pct,
+            diff_counts: v.diff_counts,
+            diffs,
+            reviews,
+          },
+          null,
+          2
+        ),
+        'application/json'
+      );
     const cols = [
       'record_index',
       'kind',
@@ -66,11 +88,23 @@ export default function SignOff({ result, code, reviews = {} }) {
       'expected_value',
       'actual_value',
     ];
-    download(
-      `${base}_diff.csv`,
-      [cols.join(','), ...diffs.map((d) => cols.map((c) => csvCell(d[c])).join(','))].join('\n'),
-      'text/csv'
-    );
+    const receiptCsv = () =>
+      download(
+        `${base}_diff.csv`,
+        [cols.join(','), ...diffs.map((d) => cols.map((c) => csvCell(d[c])).join(','))].join('\n'),
+        'text/csv'
+      );
+
+    download(`${base}_verified.py`, code, 'text/x-python');
+    if (!USE_MOCK_DATA && result.job_id) {
+      await Promise.all([
+        downloadArtifact(result.job_id, 'diff.json', receiptJson),
+        downloadArtifact(result.job_id, 'diff.csv', receiptCsv),
+      ]);
+    } else {
+      receiptJson();
+      receiptCsv();
+    }
   };
 
   return (

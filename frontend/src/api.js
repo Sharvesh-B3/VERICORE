@@ -95,7 +95,23 @@ export async function review(jobId, blockId, status) {
 
 export async function benchmark() {
   if (USE_MOCK_DATA) return FALLBACK_BENCHMARK;
-  try { return await call('/api/benchmark', {}); } catch { return { ...FALLBACK_BENCHMARK, source: 'fallback' }; }
+  try {
+    const data = await call('/api/benchmark', {});
+    const rows = Array.isArray(data) ? data : data?.rows;
+    // results.json missing/unreadable: the API answers 200 with no rows, which
+    // must read as fallback rather than an empty "live" table.
+    if (!Array.isArray(rows) || rows.length === 0 || data?.available === false) {
+      return { ...FALLBACK_BENCHMARK, source: 'fallback' };
+    }
+    return data;
+  } catch {
+    return { ...FALLBACK_BENCHMARK, source: 'fallback' };
+  }
+}
+
+// Raw verifier receipts served by the backend; only these two names exist.
+export function artifactUrl(jobId, filename) {
+  return `${API_BASE}/api/jobs/${encodeURIComponent(jobId)}/artifacts/${filename}`;
 }
 
 // Live payloads from pipeline.py carry only {status, layout, verification, reference, candidate, errors}
