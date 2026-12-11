@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# cobc wrapper.
+#
+# Prefers a locally-extracted GnuCOBOL (scripts/setup_gnucobol_local.sh) and
+# injects the include/lib paths it needs; falls back to a system cobc.
+set -euo pipefail
+
+PREFIX="${VERICORE_GNucOBOL_PREFIX:-$HOME/.local/gnucobol}"
+LIB="$PREFIX/usr/lib/x86_64-linux-gnu"
+
+if [ -x "$PREFIX/usr/bin/cobc" ]; then
+  export LD_LIBRARY_PATH="$LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export COB_CONFIG_DIR="$PREFIX/usr/share/gnucobol/config"
+  export COB_COPY_DIR="$PREFIX/usr/share/gnucobol/copy"
+  exec "$PREFIX/usr/bin/cobc" \
+    -I"$PREFIX/usr/include" -I"$PREFIX/usr/include/x86_64-linux-gnu" -L"$LIB" \
+    "$@"
+fi
+
+exec cobc "$@"

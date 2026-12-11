@@ -1,0 +1,436 @@
+{
+  "job_id": "demo-minimal",
+  "module_name": "MINIMAL",
+  "sample_id": "minimal",
+  "created_at": "2026-12-07T09:02:13Z",
+  "updated_at": "2026-12-07T09:02:13Z",
+  "status": "OK",
+  "version_no": 1,
+  "cobol_source": null,
+  "telemetry": {
+    "model": "gemini-3.8-flash",
+    "latency_ms": 9184,
+    "prompt_tokens": 6241,
+    "output_tokens": 1877,
+    "total_tokens": 8118,
+    "retry_count": 0,
+    "cache_hit": false,
+    "prompt_version": "v1",
+    "tokens_in": 6241,
+    "tokens_out": 1877,
+    "tokens": 8118
+  },
+  "layout": {
+    "record_name": "OUT-REC",
+    "record_width": 20,
+    "source_file": "source.cbl",
+    "warnings": [],
+    "fields": [
+      {
+        "level": 1,
+        "name": "OUT-REC",
+        "path": "OUT-REC",
+        "pic": null,
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 20,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-ID",
+        "path": "OUT-REC.OUT-ID",
+        "pic": "9(03)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 3,
+        "end_byte": 3,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-AMT",
+        "path": "OUT-REC.OUT-AMT",
+        "pic": "9(05)V99",
+        "usage": "DISPLAY",
+        "start_byte": 4,
+        "byte_length": 7,
+        "end_byte": 10,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "OUT-NAME",
+        "path": "OUT-REC.OUT-NAME",
+        "pic": "X(10)",
+        "usage": "DISPLAY",
+        "start_byte": 11,
+        "byte_length": 10,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "OUT-REC",
+      "path": "OUT-REC",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 20,
+      "end_byte": 20,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
+      "children": [
+        {
+          "level": 5,
+          "name": "OUT-ID",
+          "path": "OUT-REC.OUT-ID",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 3,
+          "end_byte": 3,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "OUT-AMT",
+          "path": "OUT-REC.OUT-AMT",
+          "pic": "9(05)V99",
+          "usage": "DISPLAY",
+          "start_byte": 4,
+          "byte_length": 7,
+          "end_byte": 10,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "OUT-NAME",
+          "path": "OUT-REC.OUT-NAME",
+          "pic": "X(10)",
+          "usage": "DISPLAY",
+          "start_byte": 11,
+          "byte_length": 10,
+          "end_byte": 20,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        }
+      ]
+    }
+  },
+  "input_layout": {
+    "record_name": "IN-REC",
+    "record_width": 20,
+    "source_file": "source.cbl",
+    "warnings": [],
+    "fields": [
+      {
+        "level": 1,
+        "name": "IN-REC",
+        "path": "IN-REC",
+        "pic": null,
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 20,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": true,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-ID",
+        "path": "IN-REC.IN-ID",
+        "pic": "9(03)",
+        "usage": "DISPLAY",
+        "start_byte": 1,
+        "byte_length": 3,
+        "end_byte": 3,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-AMT",
+        "path": "IN-REC.IN-AMT",
+        "pic": "9(05)V99",
+        "usage": "DISPLAY",
+        "start_byte": 4,
+        "byte_length": 7,
+        "end_byte": 10,
+        "decimal_places": 2,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      },
+      {
+        "level": 5,
+        "name": "IN-NAME",
+        "path": "IN-REC.IN-NAME",
+        "pic": "X(10)",
+        "usage": "DISPLAY",
+        "start_byte": 11,
+        "byte_length": 10,
+        "end_byte": 20,
+        "decimal_places": 0,
+        "sign": false,
+        "is_group": false,
+        "flags": []
+      }
+    ],
+    "tree": {
+      "level": 1,
+      "name": "IN-REC",
+      "path": "IN-REC",
+      "pic": null,
+      "usage": "DISPLAY",
+      "start_byte": 1,
+      "byte_length": 20,
+      "end_byte": 20,
+      "decimal_places": 0,
+      "sign": false,
+      "is_group": true,
+      "flags": [],
+      "children": [
+        {
+          "level": 5,
+          "name": "IN-ID",
+          "path": "IN-REC.IN-ID",
+          "pic": "9(03)",
+          "usage": "DISPLAY",
+          "start_byte": 1,
+          "byte_length": 3,
+          "end_byte": 3,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "IN-AMT",
+          "path": "IN-REC.IN-AMT",
+          "pic": "9(05)V99",
+          "usage": "DISPLAY",
+          "start_byte": 4,
+          "byte_length": 7,
+          "end_byte": 10,
+          "decimal_places": 2,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        },
+        {
+          "level": 5,
+          "name": "IN-NAME",
+          "path": "IN-REC.IN-NAME",
+          "pic": "X(10)",
+          "usage": "DISPLAY",
+          "start_byte": 11,
+          "byte_length": 10,
+          "end_byte": 20,
+          "decimal_places": 0,
+          "sign": false,
+          "is_group": false,
+          "flags": [],
+          "children": []
+        }
+      ]
+    }
+  },
+  "verification": {
+    "status": "OK",
+    "record_parity_pct": 100.0,
+    "field_parity_pct": 100.0,
+    "records_expected": 3,
+    "records_actual": 3,
+    "diff_counts": {
+      "value_mismatch": 0,
+      "missing": 0,
+      "extra": 0,
+      "length_shift": 0
+    },
+    "first_divergence": null,
+    "truncated": false,
+    "diffs": [],
+    "artifacts": {
+      "cobol_output": "/tmp/vericore_demo-minimal/cobol/output.dat",
+      "python_output": "/tmp/vericore_demo-minimal/python/output.dat",
+      "diff_json": "/tmp/vericore_demo-minimal/artifacts/diff.json",
+      "diff_csv": "/tmp/vericore_demo-minimal/artifacts/diff.csv"
+    }
+  },
+  "reference": {
+    "stage": "reference",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_demo-minimal/cobol/output.dat",
+    "duration_ms": 3,
+    "workdir": "/tmp/vericore_demo-minimal/cobol",
+    "error_line": null,
+    "cached": false
+  },
+  "candidate": {
+    "stage": "candidate",
+    "ok": true,
+    "status": "OK",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "output_path": "/tmp/vericore_demo-minimal/python/output.dat",
+    "duration_ms": 33,
+    "workdir": "/tmp/vericore_demo-minimal/python",
+    "error_line": null,
+    "cached": false
+  },
+  "errors": [],
+  "review": {
+    "blocks": [],
+    "pending_block_ids": [
+      "P100-READ-LOOP"
+    ],
+    "all_resolved": false
+  },
+  "versions": [
+    {
+      "version_no": 1,
+      "source": "gemini",
+      "created_at": "2026-12-07T09:02:13Z"
+    }
+  ],
+  "python_code": "\"\"\"MINIMAL - pass-through COBOL batch program modernized to Python.\"\"\"\n\nfrom decimal import Decimal\nfrom pathlib import Path\n\nINPUT_WIDTH = 20\nOUTPUT_WIDTH = 20\n\n\ndef parse_record(raw: bytes) -> dict[str, str]:\n    text = raw.decode(\"ascii\").ljust(INPUT_WIDTH)\n    return {\n        \"id\": text[0:3],\n        \"amount\": text[3:10],\n        \"name\": text[10:20],\n    }\n\n\ndef format_amount(digits: str) -> str:\n    amount = Decimal(digits[:5] + \".\" + digits[5:])\n    cents = int(amount.scaleb(2).to_integral_value())\n    return f\"{cents:07d}\"\n\n\ndef format_record(record: dict[str, str]) -> str:\n    out_id = record[\"id\"].rjust(3)[:3]\n    out_amount = format_amount(record[\"amount\"])\n    out_name = record[\"name\"].ljust(10)[:10]\n    return out_id + out_amount + out_name\n\n\ndef main() -> None:\n    rows: list[str] = []\n    for raw in Path(\"input.dat\").read_bytes().split(b\"\\n\"):\n        if not raw:\n            continue\n        rows.append(format_record(parse_record(raw)))\n    Path(\"output.dat\").write_bytes((\"\\n\".join(rows) + \"\\n\").encode(\"ascii\"))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "traceability_map": [
+    {
+      "block_id": "P100-READ-LOOP",
+      "cobol_paragraph": "PROCEDURE DIVISION (PERFORM UNTIL)",
+      "cobol_lines": [
+        29,
+        39
+      ],
+      "python_lines": [
+        32,
+        37
+      ],
+      "business_rule": "Open input.dat and output.dat, then read one fixed-width record at a time until the AT END branch sets WS-EOF to Y.",
+      "risk_flag": "UNTESTED_BRANCH",
+      "risk_flags": [
+        "UNTESTED_BRANCH"
+      ],
+      "fields": [],
+      "output_fields": [],
+      "requires_signoff": true,
+      "review_status": "PENDING"
+    },
+    {
+      "block_id": "P200-COPY-FIELDS",
+      "cobol_paragraph": "PROCEDURE DIVISION (MOVE)",
+      "cobol_lines": [
+        34,
+        36
+      ],
+      "python_lines": [
+        10,
+        29
+      ],
+      "business_rule": "Copy IN-ID, IN-AMT and IN-NAME into the OUT-REC fields; the 9(05)V99 amount has an implied decimal and is never rounded.",
+      "risk_flag": "NONE",
+      "risk_flags": [],
+      "fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "output_fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "requires_signoff": false,
+      "review_status": "PENDING"
+    },
+    {
+      "block_id": "P300-WRITE-RECORD",
+      "cobol_paragraph": "PROCEDURE DIVISION (WRITE)",
+      "cobol_lines": [
+        37,
+        37
+      ],
+      "python_lines": [
+        38,
+        38
+      ],
+      "business_rule": "Write each translated record as one newline-terminated 20-byte line, right-padded with spaces.",
+      "risk_flag": "NONE",
+      "risk_flags": [],
+      "fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "output_fields": [
+        "OUT-ID",
+        "OUT-AMT",
+        "OUT-NAME"
+      ],
+      "requires_signoff": false,
+      "review_status": "PENDING"
+    }
+  ],
+  "untested_branches": [
+    {
+      "cobol_paragraph": "PROCEDURE DIVISION (PERFORM UNTIL)",
+      "cobol_lines": [
+        29,
+        39
+      ],
+      "reason": "Open input.dat and output.dat, then read one fixed-width record at a time until the AT END branch sets WS-EOF to Y."
+    },
+    {
+      "cobol_paragraph": "UNVERIFIED-ASSUMPTION",
+      "cobol_lines": null,
+      "reason": "The EOF path is only observed with the bundled three-record fixture; an empty input.dat was not part of the reference dataset.",
+      "severity": "LOW"
+    },
+    {
+      "cobol_paragraph": "UNVERIFIED-ASSUMPTION",
+      "cobol_lines": null,
+      "reason": "IN-AMT is unsigned DISPLAY; overpunch/edited signs are not handled because the FD declares PIC 9(05)V99.",
+      "severity": "LOW"
+    }
+  ]
+}
