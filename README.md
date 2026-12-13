@@ -1,91 +1,144 @@
-# VERICORE — Deterministic COBOL-to-Python Batch Modernization Workbench
+[README.md](https://github.com/user-attachments/files/36289265/README.md)
+# VERICORE — Deterministic COBOL-to-Python Modernization Workbench
 
-**Team:** Lazy Enthusiasts | **Track:** Track 01 (PS 01 — Direction 01: Legacy Batch Translation)  
-**Target Evaluation:** Round 2 Prototype Defense (December 12–13, 2026)
+> **Modernize with Proof.**
+>
+> **CODERED’26 · Round 2 Submission · Niveus Solutions Track**
+>
+> **Team:** Lazy Enthusiasts ( `Sharvesh B`,`Roshni Barui`, `K.P. Vikas`, `Aditya S`)
 
-VERICORE translates fixed-width legacy COBOL batch programs into standalone Python 3.11+ scripts using `gemini-3.8-flash` structured JSON synthesis, deterministic `DATA DIVISION` (`PIC`) byte-offset extraction, dual-runtime execution against GnuCOBOL (`cobc -x`), and a zero-AI byte-offset comparator with human sign-off gating.
+VERICORE eliminates silent financial drift and unverified AI hallucinations when migrating mission-critical legacy COBOL batch programs to modern Python. Instead of trusting single-shot LLM translations, VERICORE enforces a **4-stage hybrid verification workflow**: **Gemini translates, a Zero-AI Byte Comparator verifies down to the exact byte offset, and human engineers approve.**
 
----
+## Core Architecture & 4-Stage Pipeline
 
-## 1. Repository Ownership & Architecture
+```
+COBOL (.cbl) + Fixed-Width Input (.dat)
+   │
+   ├─► 01 · PIC Layout Parser (backend/layout_parser.py)
+   │        Extracts 1-based inclusive byte spans, PIC layouts, COMP-3 packed decimals,
+   │        signed overpunch metadata, and automatic input_fallback mappings.
+   │
+   ├─► 02 · Constrained Gemini Synthesis (backend/gemini_client.py)
+   │        Generates decimal.Decimal-safe Python with paragraph-to-line traceability
+   │        using structured JSON outputs (gemini-3.8-flash / deterministic offline mode).
+   │
+   ├─► 03 · Dual Runtime Execution (backend/runner.py)
+   │        Runs authoritative GnuCOBOL (cobc, COB_LS_FIXED=1) alongside the generated
+   │        Python candidate against identical fixed-width .dat inputs in isolated workspaces.
+   │
+   └─► 04 · Zero-AI Byte Comparator & Export Gate (backend/verifier.py)
+            Compares COBOL vs. Python output byte-by-byte with zero LLM involvement,
+            flags untested COBOL branches (WARN BR UNTESTED), enables 0-token edit &
+            re-verification, and locks artifact export until 100% parity + human sign-off.
+```
 
-    VERICORE/
-    ├── backend/
-    │   ├── main.py            # FastAPI REST endpoints & CORS (Aditya)
-    │   ├── gemini_client.py   # gemini-3.8-flash Pydantic synthesis & caching (Aditya)
-    │   ├── database.py        # SQLite job, diff & human sign-off persistence (Aditya)
-    │   ├── schemas.py         # Shared REST/Pydantic data contracts (Aditya)
-    │   ├── layout_parser.py   # Deterministic COBOL 01/05 PIC byte-offset parser (Sharvesh)
-    │   ├── runner.py          # Isolated GnuCOBOL + Python dual-execution sandbox (Sharvesh)
-    │   ├── verifier.py        # Zero-AI record & byte-offset comparator (Sharvesh)
-    │   └── evaluate.py        # Fair Baseline vs. VERICORE benchmark harness (Vikas)
-    ├── frontend/              # React + Vite + Tailwind review workbench (Roshni)
-    ├── samples/               # Ported AWS CardDemo modules, manifest, .dat corpora & defect demo (Vikas)
-    ├── benchmarks/            # results.json & results.csv evaluation outputs (Vikas)
-    └── README.md              # Setup, licensing, scope & reproduction runbook (Vikas)
+## Key Features
 
----
+* **Interactive 1-Based Fixed-Width Byte Ruler:** Visualizes 80-byte (`CBACT04C`) and 350-byte (`CBTRN02C`) COBOL records, highlighting `COMP-3`, signed numeric fields, `FILLER`, `input_fallback` mappings, and exact mismatch byte ranges (`Jump to First Divergence`).
 
-## 2. Prerequisites & Setup
+* **Synchronized 3-Pane Inspection:** Clicking any diff row or traceability card highlights the corresponding Legacy COBOL lines, Traceability & Risk Review card, and editable Python code simultaneously.
 
-### A. GnuCOBOL (`cobc`)
-- **Linux (Ubuntu/Debian):** `sudo apt-get update && sudo apt-get install -y gnucobol`
-- **macOS (Homebrew):** `brew install gnucobol`
-- **Windows (MSYS2 UCRT64):**
+* **Zero-Token Human Edit & Re-Verify Loop:** Edit generated Python directly in the browser and click **Re-Verify (`POST /api/jobs/{id}/reverify`)** to re-execute GnuCOBOL vs. Python locally in **~105 ms** with **0 LLM tokens**.
 
-      winget install --id MSYS2.MSYS2 -e --source winget
-      C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm mingw-w64-ucrt-x86_64-gnucobol"
+* **Strict Human Sign-Off & Audit Receipts:** Export remains locked until `status === "OK"` (`100%` record & field parity) and all flagged risk blocks are approved (`POST /api/jobs/{id}/review`), unlocking downloads for verified `.py` code and server-generated `diff.json` / `diff.csv` compliance receipts (`GET /api/jobs/{id}/artifacts/...`).
 
-  Set these User environment variables on Windows so `cobc -x` resolves config paths and preserves fixed-width trailing spaces:
+* **Pre-Loaded AWS CardDemo Scenarios + Custom Upload:** Includes `CBACT04C` (80-byte daily interest calculation), `CBTRN02C` (350-byte transaction posting), `ROUNDING_DEFECT_DEMO` (controlled 1-cent `ROUND_HALF_EVEN` vs. `ROUND_HALF_UP` drift), and custom `.cbl` + `.dat` file upload.
 
-      [Environment]::SetEnvironmentVariable("COB_CONFIG_DIR", "C:\msys64\ucrt64\share\gnucobol\config", "User")
-      [Environment]::SetEnvironmentVariable("COB_COPY_DIR", "C:\msys64\ucrt64\share\gnucobol\copy", "User")
-      [Environment]::SetEnvironmentVariable("COB_LS_FIXED", "1", "User")
+## Validation & Benchmark Results
 
-### B. Python Backend (Python 3.11+)
+Evaluated across curated **AWS CardDemo** batch programs (`CBACT04C`, `CBTRN02C`) and an automated **80-test `pytest` suite across 7 modules**:
 
-    cd backend
-    python -m venv .venv
-    # Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
-    pip install fastapi uvicorn pydantic google-genai python-multipart
+| Metric | Direct LLM Baseline | VERICORE | Impact |
+| :--- | :--- | :--- | :--- |
+| **Record-Level Parity** *(5 cases × 3 records)* | `33.33%` | **`100.00%`** | **`+66.67%` full-record accuracy** |
+| **Field-Level Parity** *(5 cases × 3 records)* | `90.66%` | **`100.00%`** | Catching single-cent drift per record |
+| **Injected Rounding Defect Detection** | `0%` *(unverified)* | **`100%` (`1/1`)** | Caught at exact byte offset (`32–40`) |
+| **Re-Verification Token Cost** | Full re-prompt | **`0 tokens`** | Deterministic local GnuCOBOL + Python |
+| **Average Verification Latency** | — | **`104.91 ms`** | Sub-second developer feedback loop |
+| **Average Module Cost** | — | **`$0.000861`** | 1× synthesis, N× 0-token verification |
 
-Configure `GEMINI_API_KEY` inside `backend/.env` and start the FastAPI server:
+> **Key Takeaway:** Even when a direct LLM achieves `90.66%` field-level accuracy, `66.67%` of fixed-width financial records still fail full-record parity due to subtle rounding or byte-offset drift.
 
-    uvicorn backend.main:app --reload --port 8000
+## Repository Structure
 
-### C. React + Vite Frontend (Node.js 18+)
+```
+VERICORE/
+├── backend/
+│   ├── main.py              # FastAPI REST endpoints (/modernize, /reverify, /review, /artifacts, /benchmark)
+│   ├── layout_parser.py     # Deterministic COBOL DATA DIVISION & PIC layout parser
+│   ├── gemini_client.py     # Constrained Gemini synthesis & traceability generator
+│   ├── runner.py            # Sandboxed GnuCOBOL (COB_LS_FIXED=1) & Python dual execution
+│   ├── verifier.py          # Zero-AI byte-by-byte comparator & branch coverage analyzer
+│   ├── evaluate.py          # Standalone & comparative benchmark evaluation harness
+│   ├── database.py          # SQLite job persistence & audit state
+│   └── schemas.py           # Pydantic request/response contracts
+├── frontend/
+│   └── src/
+│       ├── components/      # ByteRuler, Panes, Traceability, Diff, SignOff, Benchmark, Pipeline
+│       ├── api.js           # Backend API client & server artifact download helpers
+│       └── config.js        # Live API configuration
+├── samples/
+│   ├── CBACT04C.cbl         # AWS CardDemo 80-byte interest posting program
+│   ├── CBTRN02C.cbl         # AWS CardDemo 350-byte transaction posting program
+│   ├── data/                # Clean, edge-case, golden reference outputs & rounding defect fixtures
+│   └── manifest.json        # Scenario metadata & expected record definitions
+├── benchmarks/
+│   ├── results.json         # Auditable benchmark output served at GET /api/benchmark
+│   └── results.csv          # Tabular benchmark summary
+└── tests/                   # 80 automated pytest unit & end-to-end API tests across 7 modules
+```
 
-    cd frontend
-    npm install
-    npm run dev
+## Quickstart & Local Setup
 
----
+### Prerequisites
 
-## 3. Reproducing the Live Demo & Benchmarks
+* **Python 3.10+**
+* **Node.js 18+ & npm**
+* **GnuCOBOL (`cobc`)** installed on `PATH` (e.g., `sudo apt-get install gnucobol` on Linux/WSL or `brew install gnu-cobol` on macOS)
 
-### Live Defect-Injection & Repair Demo
-1. Open the VERICORE UI (`http://localhost:5173`) and select **`Rounding Defect Demo`** from the One-Click Sample Selector (backed by `samples/manifest.json`).
-2. VERICORE compiles and runs `CBACT04C.cbl` via GnuCOBOL (`cobc -x`) alongside the candidate Python script, pinpointing the exact 1-cent Banker's rounding drift (`ROUND_HALF_EVEN` vs. COBOL `ROUND_HALF_UP`) at **Record #1–2, bytes 32–40 (`ACCT-CALC-INT`)**.
-3. Patch `ROUND_HALF_EVEN` to `ROUND_HALF_UP` in the inline Python editor and click **Re-Run & Re-Verify** (zero Gemini tokens spent) to reach **100% record & field parity**.
-4. Approve all mapped blocks to unlock **Export Verified Python & JSON/CSV Receipt**.
+### 1. Start the FastAPI Backend (`:8000`)
 
-### Running the Evaluation Harness (`evaluate.py`)
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # Set GEMINI_API_KEY or VERICORE_FAKE_GEMINI=1 for offline deterministic mode
+cd ..
+uvicorn backend.main:app --reload --port 8000
+```
 
-    # Offline deterministic verification against live GnuCOBOL binaries:
-    python backend/evaluate.py --mode standalone
+### 2. Start the React / Vite Workbench (`:5173`)
 
-    # Full end-to-end benchmark (real single-shot Gemini baseline vs. live FastAPI /api/modernize):
-    python backend/evaluate.py --mode live --api-base http://127.0.0.1:8000
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-Outputs are written to `benchmarks/results.json` and `benchmarks/results.csv`.
+Open **`http://localhost:5173`** in your browser.
 
----
+### 3. Run the Automated Test Suite & Benchmark Evaluator
 
-## 4. Attribution & Explicit Scope Boundaries
+```bash
+# Run all 80 unit & integration tests
+pytest -v
 
-- **LLM Attribution:** Powered by Google GenAI SDK (`gemini-3.8-flash`) with strict Pydantic Structured JSON Outputs.
-- **Dataset Attribution:** COBOL batch modules (`CBTRN02C.cbl` and `CBACT04C.cbl`) are adapted from [`aws-samples/aws-mainframe-modernization-carddemo`](https://github.com/aws-samples/aws-mainframe-modernization-carddemo) under the **Apache License 2.0** (see `samples/SOURCES.md`).
-- **Scope Limitations:**
-  - Targets **fixed-width sequential `.dat` batch workloads** (`LINE SEQUENTIAL` with `COB_LS_FIXED=1`).
-  - VSAM indexed dataset lookups (`XREFFILE`, `ACCTFILE`, `TCATBALF`, `DISCGRP`) in upstream CardDemo are stubbed to deterministic sequential adapters for standalone GnuCOBOL execution.
-  - Online CICS BMS green-screen transactions, DB2 embedded SQL, and IMS/MQ subsystems are explicitly out of scope for this prototype.
+# Re-run the standalone benchmark evaluation
+python -m backend.evaluate --mode standalone
+```
+
+## Future Implementation Roadmap
+
+* **Phase 1 — Finale Sprint (Efficiency & Auto-Repair):** Bounded self-healing retry pass feeding exact byte-diff telemetry (`field_name`, `expected_raw`, `actual_raw`) back to Gemini with mandatory human sign-off; parallel chunked batch execution for multi-thousand-record `.dat` ledgers.
+
+* **Phase 2 — Complex COBOL & CI/CD Gate:** Nested `COPY REPLACING` copybook expansion, `REDEFINES` union resolution, and a headless `vericore verify` CLI quality gate for pull-request pipelines.
+
+* **Phase 3 — Enterprise Data & Audit Scale:** Extending deterministic parity checks to indexed VSAM datasets and DB2 SQL cursors, synthetic edge-case `.dat` generation for `WARN BR UNTESTED` branches, and compliance-ready audit certification bundles.
+
+## Team Lazy Enthusiasts
+
+* **K.P. Vikas** *(Team Leader)* — AWS CardDemo corpus curation (`samples/`), golden reference outputs & `evaluate.py` benchmark suite
+* **Roshni Barui** — Hybrid Light/Dark Workbench UI, interactive byte ruler, traceability review & export gating
+* **Aditya S** — FastAPI backend (`main.py`), Gemini synthesis (`gemini_client.py`), SQLite persistence & artifact endpoints
+* **Sharvesh B** — COBOL `DATA DIVISION` parser (`layout_parser.py`), GnuCOBOL dual runtime (`runner.py`) & Zero-AI byte comparator (`verifier.py`)
