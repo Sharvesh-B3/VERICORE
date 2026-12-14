@@ -1,8 +1,22 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+/tmp/
+artifacts/
+
+# Person 1: secrets and runtime state
+.env
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+# Defensive: per-job sandboxes if VERICORE_TMP is ever unset.
+/vericore_*/
+
+# build / runtime junk
 *.zip
 *.exe
-*.db
 *.sqlite
-__pycache__/
-.env
-.venv/
 node_modules/

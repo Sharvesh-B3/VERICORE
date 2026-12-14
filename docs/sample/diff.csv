@@ -1,0 +1,2 @@
+record_index,kind,byte_start,byte_end,byte_length,field_name,field_path,expected_raw,actual_raw,expected_value,actual_value
+1,VALUE_MISMATCH,4,10,7,OUT-AMT,OUT-REC.OUT-AMT,0012345,0012346,123.45,123.46

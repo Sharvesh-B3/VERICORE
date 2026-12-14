@@ -1,0 +1,16 @@
+# VERICORE line-ending policy
+#
+# The CardDemo fixtures are byte-exact: GnuCOBOL output is compared byte for
+# byte against the shipped *_expected_output.dat goldens, so any CRLF
+# conversion changes the record width and fails the golden tests.
+#
+# .dat is pinned to "never convert" because COMP-3 payloads can contain 0x0D
+# bytes that a text conversion would rewrite.
+*.dat -text
+*.cbl text eol=lf
+*.cob text eol=lf
+*.cobol text eol=lf
+*.cpy text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
